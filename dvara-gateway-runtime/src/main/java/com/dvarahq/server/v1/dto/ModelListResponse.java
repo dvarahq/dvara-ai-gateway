@@ -60,6 +60,10 @@ public class ModelListResponse {
         private boolean supportsStructuredOutputs;
         @JsonProperty("supports_json_mode")
         private boolean supportsJsonMode;
+        @JsonProperty("supports_batch")
+        private boolean supportsBatch;
+        @JsonProperty("supports_streaming_tool_calls")
+        private boolean supportsStreamingToolCalls;
         @JsonProperty("max_context_tokens")
         private int maxContextTokens;
         /** The most tokens the model can produce in one answer; left out when no source knows it. */

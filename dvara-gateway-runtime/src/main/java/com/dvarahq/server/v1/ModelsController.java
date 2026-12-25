@@ -293,6 +293,8 @@ public class ModelsController {
                 .supportsToolCalls(caps.supportsToolCalls())
                 .supportsStructuredOutputs(caps.supportsStructuredOutputs())
                 .supportsJsonMode(caps.supportsJsonMode())
+                .supportsBatch(caps.supportsBatch())
+                .supportsStreamingToolCalls(caps.supportsStreamingToolCalls())
                 .maxContextTokens(caps.maxContextTokens())
                 .build();
     }

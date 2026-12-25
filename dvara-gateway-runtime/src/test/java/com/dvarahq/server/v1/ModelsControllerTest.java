@@ -112,6 +112,10 @@ class ModelsControllerTest {
     @Test
     void getModels_includesCapabilitiesPerModel() throws Exception {
         LlmProvider openai = openaiProvider();
+        // supportsBatch=true, supportsStreamingToolCalls=false, as MockProvider declares them. They differ,
+        // so a mix-up of the two is caught.
+        when(openai.capabilities()).thenReturn(
+                new ProviderCapabilities(true, true, true, true, true, true, false, 128_000));
         when(dispatcher.allProviders()).thenReturn(List.of(openai));
 
         mockMvc.perform(get("/v1/models"))
@@ -121,7 +125,37 @@ class ModelsControllerTest {
                 .andExpect(jsonPath("$.data[0].capabilities.supports_tool_calls").value(true))
                 .andExpect(jsonPath("$.data[0].capabilities.supports_structured_outputs").value(true))
                 .andExpect(jsonPath("$.data[0].capabilities.supports_json_mode").value(true))
+                .andExpect(jsonPath("$.data[0].capabilities.supports_batch").value(true))
+                .andExpect(jsonPath("$.data[0].capabilities.supports_streaming_tool_calls").value(false))
                 .andExpect(jsonPath("$.data[0].capabilities.max_context_tokens").value(128000));
+    }
+
+    @Test
+    void getModels_batchAndStreamingToolCallsAreFalseWhenTheProviderHasNeither() throws Exception {
+        LlmProvider ollama = ollamaProvider();
+        // supportsBatch=false, supportsStreamingToolCalls=false
+        when(ollama.capabilities()).thenReturn(
+                new ProviderCapabilities(true, false, false, false, false, false, false, 32_000));
+        when(dispatcher.allProviders()).thenReturn(List.of(ollama));
+
+        mockMvc.perform(get("/v1/models"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].capabilities.supports_batch").value(false))
+                .andExpect(jsonPath("$.data[0].capabilities.supports_streaming_tool_calls").value(false));
+    }
+
+    @Test
+    void getModels_batchAndStreamingToolCallsAreTrueWhenTheProviderHasBoth() throws Exception {
+        LlmProvider openai = openaiProvider();
+        // supportsBatch=true, supportsStreamingToolCalls=true
+        when(openai.capabilities()).thenReturn(
+                new ProviderCapabilities(true, true, true, true, true, true, true, 128_000));
+        when(dispatcher.allProviders()).thenReturn(List.of(openai));
+
+        mockMvc.perform(get("/v1/models"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].capabilities.supports_batch").value(true))
+                .andExpect(jsonPath("$.data[0].capabilities.supports_streaming_tool_calls").value(true));
     }
 
     @Test
