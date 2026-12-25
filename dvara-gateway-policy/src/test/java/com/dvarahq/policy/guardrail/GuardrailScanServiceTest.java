@@ -157,6 +157,46 @@ class GuardrailScanServiceTest {
     }
 
     @Test
+    void enforceRequest_blockByANamedGuardrail_namesItInTheErrorAndTheAudit() {
+        GuardrailDetection detection = new GuardrailDetection(
+                GuardrailCategory.CUSTOM, "contract-terms", "net 90",
+                0.9, 0.9, "terms-1", false, java.util.Map.of(GuardrailDetection.GUARDRAIL, "legal-review"));
+        when(detector.scanRequest(any(), any())).thenReturn(
+                List.of(new GuardrailScanResult(List.of(detection), "source")));
+
+        assertThatThrownBy(() -> service.enforceRequest(buildRequest("pay in net 90"), "workspace-1"))
+                .isInstanceOf(GatewayException.class)
+                .hasFieldOrPropertyWithValue("code", "GUARDRAIL_BLOCKED")
+                .hasMessage("Request blocked: guardrail violation detected (CUSTOM; guardrails: legal-review)");
+
+        ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditWriter).write(audit.capture());
+        @SuppressWarnings("unchecked")
+        List<java.util.Map<String, Object>> entries =
+                (List<java.util.Map<String, Object>>) audit.getValue().payload().get("detections");
+        org.assertj.core.api.Assertions.assertThat(entries).singleElement()
+                .satisfies(e -> org.assertj.core.api.Assertions.assertThat(e).containsEntry("guardrail", "legal-review"));
+    }
+
+    @Test
+    void enforceRequest_blockWithNoNamedGuardrail_keepsTheCategoryOnlyMessage() {
+        GuardrailDetection detection = new GuardrailDetection(
+                GuardrailCategory.INJECTION, "injection", "ignore previous", 0.9, 0.9, "rule-1");
+        when(detector.scanRequest(any(), any())).thenReturn(
+                List.of(new GuardrailScanResult(List.of(detection), "source")));
+
+        assertThatThrownBy(() -> service.enforceRequest(buildRequest("ignore previous"), "workspace-1"))
+                .hasMessage("Request blocked: guardrail violation detected (INJECTION)");
+
+        ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditWriter).write(audit.capture());
+        @SuppressWarnings("unchecked")
+        List<java.util.Map<String, Object>> entries =
+                (List<java.util.Map<String, Object>>) audit.getValue().payload().get("detections");
+        org.assertj.core.api.Assertions.assertThat(entries.getFirst()).doesNotContainKey("guardrail");
+    }
+
+    @Test
     void enforceRequest_blockAction_honoredOnToolCallArgumentHit() {
         // a REAL detector (not a mock) scanning a jailbreak smuggled only into
         // a tool call's arguments must still drive the configured BLOCK action end to
