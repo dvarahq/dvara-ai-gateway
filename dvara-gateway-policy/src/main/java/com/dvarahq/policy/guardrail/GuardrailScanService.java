@@ -160,7 +160,7 @@ public class GuardrailScanService implements GuardrailEnforcer {
                 countDecision(workspaceId, allDetections, effectiveAction);
                 throw new GatewayException("GUARDRAIL_BLOCKED",
                         "Request blocked: guardrail violation detected ("
-                                + summarizeCategories(allDetections) + ")");
+                                + summarizeCategories(allDetections) + namedGuardrails(allDetections) + ")");
             }
             case FLAG -> {
                 auditGuardrail(workspaceId, "GUARDRAIL_FLAGGED", allDetections, "request", effectiveAction);
@@ -278,7 +278,7 @@ public class GuardrailScanService implements GuardrailEnforcer {
                 countDecision(workspaceId, allDetections, effectiveAction);
                 throw new GatewayException("GUARDRAIL_BLOCKED",
                         "Response blocked: guardrail violation detected ("
-                                + summarizeCategories(allDetections) + ")");
+                                + summarizeCategories(allDetections) + namedGuardrails(allDetections) + ")");
             }
             case FLAG -> {
                 auditGuardrail(workspaceId, "GUARDRAIL_FLAGGED", allDetections, "response", effectiveAction);
@@ -384,11 +384,7 @@ public class GuardrailScanService implements GuardrailEnforcer {
         payload.put("detection_count", detections.size());
         payload.put("categories", summarizeCategories(detections));
         payload.put("detections", detections.stream()
-                .map(d -> Map.of(
-                        "category", d.category().name(),
-                        "label", d.label(),
-                        "risk_score", d.riskScore(),
-                        "rule_id", d.ruleId()))
+                .map(GuardrailScanService::auditEntry)
                 .toList());
 
         auditWriter.write(new AuditEvent(
@@ -447,6 +443,29 @@ public class GuardrailScanService implements GuardrailEnforcer {
                         metricsListeners.forEach(l -> l.onFlagged(workspaceId, category));
                     }
                 });
+    }
+
+    private static Map<String, Object> auditEntry(GuardrailDetection d) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("category", d.category().name());
+        entry.put("label", d.label());
+        entry.put("risk_score", d.riskScore());
+        entry.put("rule_id", d.ruleId());
+        if (d.guardrail() != null) {
+            entry.put("guardrail", d.guardrail());
+        }
+        return entry;
+    }
+
+    /** "; guardrails: a, b" for the detections whose detector named its guardrail, or "" when none did. */
+    private static String namedGuardrails(List<GuardrailDetection> detections) {
+        String names = detections.stream()
+                .map(GuardrailDetection::guardrail)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .sorted()
+                .collect(Collectors.joining(", "));
+        return names.isEmpty() ? "" : "; guardrails: " + names;
     }
 
     private String summarizeCategories(List<GuardrailDetection> detections) {

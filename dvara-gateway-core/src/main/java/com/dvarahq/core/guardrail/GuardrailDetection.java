@@ -41,6 +41,18 @@ public record GuardrailDetection(
         java.util.Map<String, Object> attributes) {
 
     /**
+     * The attribute that names the guardrail a detection came from, when a detector has a name for it.
+     * A refusal and its audit record then name the guardrail as well as the category.
+     */
+    public static final String GUARDRAIL = "guardrail";
+
+    /** The name of the guardrail this detection came from, or {@code null} when the detector gives none. */
+    public String guardrail() {
+        Object name = attributes.get(GUARDRAIL);
+        return name instanceof String text && !text.isBlank() ? text : null;
+    }
+
+    /**
      * {@code attributes} are extra fields a classifier hook reports about how it reached this detection, for example
      * whether the result came from a cache and which classifier version produced it. They are copied into the
      * detection's entry in the {@code ML_INJECTION_DETECTED} audit record. Never null; empty by default.
