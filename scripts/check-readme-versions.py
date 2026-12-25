@@ -10,7 +10,7 @@ placeholder in several places, and a placeholder is always correct.
 
 Three shapes are checked:
 
-  ghcr.io/dvarahq/dvara-ai-gateway:1.2.3    an image tag (or its earlier name, dvara-gateway-oss)
+  ghcr.io/dvarahq/dvara-ai-gateway:1.2.3    an image tag
   <version>1.2.3</version>                  a Maven coordinate
   com.dvarahq:artifact:1.2.3                a Gradle coordinate
 
@@ -96,7 +96,7 @@ def main() -> int:
         return 2
     stream = ".".join(version.split(".")[:2])          # 1.8.0 -> 1.8
     checks = [
-        (re.compile(r"dvara-(?:ai-gateway|gateway-oss):([A-Za-z0-9._-]+)"), "image tag", {"latest", version, stream}),
+        (re.compile(r"dvara-ai-gateway:([A-Za-z0-9._-]+)"), "image tag", {"latest", version, stream}),
         (re.compile(r"<version>(\d[^<]*)</version>"), "Maven version", {version}),
         (re.compile(r"com\.dvarahq:[A-Za-z0-9.-]+:(\d[A-Za-z0-9.-]*)"), "Gradle version", {version}),
     ]

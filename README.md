@@ -59,8 +59,7 @@ docker run --rm ghcr.io/dvarahq/dvara-ai-gateway:latest \
   --generate-key --name quickstart --workspace default
 ```
 
-It prints the key (`gw_…`) once, and the `key_hash` to put in the file. (Releases before 1.36.0 are published as
-`ghcr.io/dvarahq/dvara-gateway-oss`.)
+It prints the key (`gw_…`) once, and the `key_hash` to put in the file. The image starts at 1.36.0.
 
 **2. Write a `gateway.yaml`** with that hash:
 
