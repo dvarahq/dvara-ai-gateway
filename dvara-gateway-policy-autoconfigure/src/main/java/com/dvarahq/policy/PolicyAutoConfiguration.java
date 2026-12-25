@@ -402,6 +402,23 @@ public class PolicyAutoConfiguration {
                                                                 StreamingEnforcementEngine streamingEngine,
                                                                 StreamingPostureProvider postureProvider,
                                                                 ObjectProvider<StreamingEnforcementTelemetry> telemetry) {
+        // StreamingResponseEnforcerImpl halves an overlap that is not smaller than the window, so it is
+        // said here, once. One window and one overlap serve both scans: the smaller window and the
+        // larger overlap. Same arithmetic as its configFor, so this fires exactly when it halves.
+        int scanWindow = Math.max(32, Math.min(piiProperties.getStreamingScanWindowSize(),
+                guardrailProperties.getStreamingScanWindowSize()));
+        int overlap = Math.max(16, Math.max(piiProperties.getStreamingOverlapMargin(),
+                guardrailProperties.getStreamingOverlapMargin()));
+        if (overlap >= scanWindow) {
+            log.warn("The streaming overlap ({}) is not smaller than the streaming scan window ({}), "
+                    + "so the overlap will be half the window ({}). The overlap is the larger of "
+                    + "dvara.llm-gateway.pii.streaming-overlap-margin and "
+                    + "dvara.llm-gateway.guardrail.streaming-overlap-margin; the window is the "
+                    + "smaller of dvara.llm-gateway.pii.streaming-scan-window-size and "
+                    + "dvara.llm-gateway.guardrail.streaming-scan-window-size.",
+                    overlap, scanWindow, scanWindow / 2);
+        }
+
         return new StreamingResponseEnforcerImpl(auditWriter, piiProperties, guardrailProperties,
                 streamingEngine, postureProvider,
                 telemetry.getIfAvailable(() ->
