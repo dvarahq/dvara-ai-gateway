@@ -17,6 +17,7 @@ package com.dvarahq.gateway.core.a2a;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -157,11 +158,11 @@ public interface A2aAgentRepository {
 
     private List<A2aAgent> matching(String workspaceId, String name, String status, String owner, String tag) {
         List<A2aAgent> base = workspaceId != null && !workspaceId.isBlank() ? findByWorkspaceId(workspaceId) : findAll();
-        String n = name == null ? null : name.trim().toLowerCase();
+        String n = name == null ? null : name.trim().toLowerCase(Locale.ROOT);
         String st = status == null || status.isBlank() ? null : status.trim();
         return base.stream()
                 .filter(a -> n == null || n.isEmpty()
-                        || (a.getAgentId() != null && a.getAgentId().toLowerCase().contains(n)))
+                        || (a.getAgentId() != null && a.getAgentId().toLowerCase(Locale.ROOT).contains(n)))
                 .filter(a -> st == null
                         || (a.getStatus() != null && a.getStatus().name().equalsIgnoreCase(st)))
                 .filter(a -> com.dvarahq.gateway.core.registry.RegistryOwner.matches(a.getOwner(), owner))
