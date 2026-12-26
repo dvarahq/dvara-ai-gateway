@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -190,6 +191,27 @@ class DefaultContextWindowGovernorTest {
 
         assertThat(result.prunedRequest()).isNotNull();
         assertThat(result.pruningStrategy()).hasToString("TRUNCATE_MIDDLE");
+    }
+
+    @Test
+    void truncateMiddle_inLowerCase_isReadUnderTurkishLocale() {
+        eachMessageCosts(20000);
+        Workspace workspace = Workspace.builder().id("workspace-1")
+                .metadata(Map.of("guardrail.context.pruning-strategy", "truncate_middle",
+                        "guardrail.context.hard-threshold-pct", "90"))
+                .build();
+        when(workspaceRepository.findById("workspace-1")).thenReturn(Optional.of(workspace));
+
+        Locale saved = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            ContextWindowResult result = governor.evaluate(buildRequest(5), 128000, "workspace-1");
+
+            assertThat(result.prunedRequest()).isNotNull();
+            assertThat(result.pruningStrategy()).hasToString("TRUNCATE_MIDDLE");
+        } finally {
+            Locale.setDefault(saved);
+        }
     }
 
     @Test
