@@ -18,6 +18,7 @@ package com.dvarahq.gateway.core.a2a;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -260,12 +261,12 @@ public interface A2aHopRepository {
     }
 
     private List<A2aSessionSummary> sessions(String workspaceId, String sessionIdLike) {
-        String sid = sessionIdLike == null || sessionIdLike.isBlank() ? null : sessionIdLike.trim().toLowerCase();
+        String sid = sessionIdLike == null || sessionIdLike.isBlank() ? null : sessionIdLike.trim().toLowerCase(Locale.ROOT);
         var bySession = new java.util.LinkedHashMap<String, java.util.List<A2aHopRecord>>();
         findAll().stream()
                 .filter(r -> r.getSessionId() != null && !r.getSessionId().isBlank())
                 .filter(r -> workspaceId == null || workspaceId.equals(r.getWorkspaceId()))
-                .filter(r -> sid == null || r.getSessionId().toLowerCase().contains(sid))
+                .filter(r -> sid == null || r.getSessionId().toLowerCase(Locale.ROOT).contains(sid))
                 .forEach(r -> bySession.computeIfAbsent(r.getSessionId(), k -> new java.util.ArrayList<>()).add(r));
         return bySession.values().stream()
                 .map(A2aHopRepository::summarize)
@@ -294,12 +295,12 @@ public interface A2aHopRepository {
     }
 
     private List<A2aConversationSummary> conversations(String workspaceId, String contextIdLike) {
-        String cid = contextIdLike == null || contextIdLike.isBlank() ? null : contextIdLike.trim().toLowerCase();
+        String cid = contextIdLike == null || contextIdLike.isBlank() ? null : contextIdLike.trim().toLowerCase(Locale.ROOT);
         var byContext = new java.util.LinkedHashMap<String, java.util.List<A2aHopRecord>>();
         findAll().stream()
                 .filter(r -> r.getContextId() != null && !r.getContextId().isBlank())
                 .filter(r -> workspaceId == null || workspaceId.equals(r.getWorkspaceId()))
-                .filter(r -> cid == null || r.getContextId().toLowerCase().contains(cid))
+                .filter(r -> cid == null || r.getContextId().toLowerCase(Locale.ROOT).contains(cid))
                 .forEach(r -> byContext.computeIfAbsent(r.getContextId(), k -> new java.util.ArrayList<>()).add(r));
         return byContext.values().stream()
                 .map(hops -> {
@@ -328,14 +329,14 @@ public interface A2aHopRepository {
     }
 
     private List<A2aHopRecord> matching(String workspaceId, String agent, String skill, boolean wouldRefuseOnly) {
-        String ag = agent == null || agent.isBlank() ? null : agent.trim().toLowerCase();
-        String sk = skill == null || skill.isBlank() ? null : skill.trim().toLowerCase();
+        String ag = agent == null || agent.isBlank() ? null : agent.trim().toLowerCase(Locale.ROOT);
+        String sk = skill == null || skill.isBlank() ? null : skill.trim().toLowerCase(Locale.ROOT);
         return findAll().stream()
                 .filter(r -> workspaceId == null || workspaceId.equals(r.getWorkspaceId()))
                 .filter(r -> ag == null
-                        || (r.getSourceAgentId() != null && r.getSourceAgentId().toLowerCase().contains(ag))
-                        || (r.getTargetAgentId() != null && r.getTargetAgentId().toLowerCase().contains(ag)))
-                .filter(r -> sk == null || (r.getSkill() != null && r.getSkill().toLowerCase().contains(sk)))
+                        || (r.getSourceAgentId() != null && r.getSourceAgentId().toLowerCase(Locale.ROOT).contains(ag))
+                        || (r.getTargetAgentId() != null && r.getTargetAgentId().toLowerCase(Locale.ROOT).contains(ag)))
+                .filter(r -> sk == null || (r.getSkill() != null && r.getSkill().toLowerCase(Locale.ROOT).contains(sk)))
                 .filter(r -> !wouldRefuseOnly || r.getDelegationWouldRefuse() != null)
                 .sorted(Comparator.comparing(A2aHopRecord::getTimestamp,
                         Comparator.nullsLast(Comparator.reverseOrder())))
