@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -219,6 +220,20 @@ class StreamingPostureResolverTest {
         assertThat(posture.piiAction())
                 .as("second precedence means second, not ignored")
                 .isEqualTo(PiiAction.REDACT);
+    }
+
+    @Test
+    @DisplayName("pii.action tokenize in lower case is read under a Turkish locale")
+    void tokenizeIsReadUnderTurkishLocale() {
+        Locale saved = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            var posture = resolve(ALL_ON, pii(null, null), null, Map.of("pii.action", "tokenize"));
+
+            assertThat(posture.piiAction()).isEqualTo(PiiAction.TOKENIZE);
+        } finally {
+            Locale.setDefault(saved);
+        }
     }
 
     @Test
