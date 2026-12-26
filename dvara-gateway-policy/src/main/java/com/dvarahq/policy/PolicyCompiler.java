@@ -34,6 +34,7 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public class PolicyCompiler {
@@ -277,7 +278,7 @@ public class PolicyCompiler {
     private CompiledRule compileRule(RuleDsl rule) {
         PolicyRule matcher = buildMatcher(rule);
         String action = rule.getAction() != null ? rule.getAction() : "DENY";
-        String normalizedAction = action.toUpperCase();
+        String normalizedAction = action.toUpperCase(Locale.ROOT);
         if (!ALLOWED_ACTIONS.contains(normalizedAction)) {
             throw new PolicyCompilationException(
                     "Rule '" + rule.getId() + "' has unknown action '" + action + "'. "
