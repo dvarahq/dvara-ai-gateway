@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -202,6 +203,28 @@ class PolicyCompilerTest {
             var rule = compiler.compile(buildPolicy(dsl)).rules().getFirst();
             assertThat(rule.action()).as(action).isEqualTo("REQUIRE_APPROVAL");
             assertThat(rule.message()).as(action).isEqualTo("a person checks this");
+        }
+    }
+
+    @Test
+    void compile_requireApproval_inLowerCase_compilesUnderTurkishLocale() {
+        String dsl = """
+                version: "1"
+                rules:
+                  - id: hold
+                    conditions:
+                      model:
+                        denylist: [gpt-4o]
+                    action: require_approval
+                    approval_message: a person checks this
+                """;
+        Locale saved = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            var rule = compiler.compile(buildPolicy(dsl)).rules().getFirst();
+            assertThat(rule.action()).isEqualTo("REQUIRE_APPROVAL");
+        } finally {
+            Locale.setDefault(saved);
         }
     }
 
