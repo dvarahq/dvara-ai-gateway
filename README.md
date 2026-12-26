@@ -471,7 +471,7 @@ providers:
 <dependency>
   <groupId>com.dvarahq</groupId>
   <artifactId>dvara-spring-boot-starter</artifactId>
-  <version>1.45.1</version>
+  <version>1.46.0</version>
 </dependency>
 ```
 
