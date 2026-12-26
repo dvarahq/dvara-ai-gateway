@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiFunction;
 
@@ -90,7 +91,7 @@ public class DefaultContextWindowGovernor implements ContextWindowGovernor {
                 String strategyStr = strategyObj != null ? strategyObj.toString() : null;
                 if (strategyStr != null && !strategyStr.isBlank()) {
                     try {
-                        pruningStrategy = PruningStrategy.valueOf(strategyStr.toUpperCase());
+                        pruningStrategy = PruningStrategy.valueOf(strategyStr.toUpperCase(Locale.ROOT));
                     } catch (IllegalArgumentException e) {
                         // A workspace that wrote TRUNCATE-OLDEST for TRUNCATE_OLDEST gets NONE,
                         // and NONE means an over-long request is refused with

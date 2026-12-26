@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -366,7 +367,7 @@ public class GuardrailScanService implements GuardrailEnforcer {
             return null;
         }
         try {
-            return GuardrailAction.valueOf(raw.toUpperCase());
+            return GuardrailAction.valueOf(raw.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             log.warn("Invalid guardrail classifier action '{}'{} — classifier detections will use the "
                             + "same action as every other detection. Valid: BLOCK, FLAG, LOG, INHERIT.",
@@ -504,7 +505,7 @@ public class GuardrailScanService implements GuardrailEnforcer {
                 }
                 if (typed.action() != null) {
                     try {
-                        defaultAction = GuardrailAction.valueOf(typed.action().toUpperCase());
+                        defaultAction = GuardrailAction.valueOf(typed.action().toUpperCase(Locale.ROOT));
                     } catch (IllegalArgumentException ignored) {
                         // A stored value this build does not know inherits, rather than throwing on
                         // the request path. Validation happens where it is written.
@@ -547,7 +548,7 @@ public class GuardrailScanService implements GuardrailEnforcer {
                 Object guardrailAction = typed != null ? null : meta.get("guardrail.action");
                 if (guardrailAction != null) {
                     try {
-                        defaultAction = GuardrailAction.valueOf(guardrailAction.toString().toUpperCase());
+                        defaultAction = GuardrailAction.valueOf(guardrailAction.toString().toUpperCase(Locale.ROOT));
                     } catch (IllegalArgumentException e) {
                         log.warn("Invalid guardrail.action '{}' for workspace {}, using default",
                                 guardrailAction, workspaceId);
@@ -578,7 +579,7 @@ public class GuardrailScanService implements GuardrailEnforcer {
                     if (catAction != null) {
                         try {
                             categoryActions.put(category, GuardrailAction.valueOf(
-                                    catAction.toString().toUpperCase()));
+                                    catAction.toString().toUpperCase(Locale.ROOT)));
                             warnIfCategoryCannotFire(category, key, workspaceId);
                         } catch (IllegalArgumentException e) {
                             log.warn("Invalid {} '{}' for workspace {}", key, catAction, workspaceId);
