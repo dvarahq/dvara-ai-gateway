@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -85,7 +86,7 @@ public final class StreamingPostureResolver {
         } else if (meta.get("pii.action") != null) {
             String raw = meta.get("pii.action").toString();
             try {
-                piiAction = PiiAction.valueOf(raw.toUpperCase());
+                piiAction = PiiAction.valueOf(raw.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 log.warn("Invalid pii.action '{}' for workspace {}, using {}", raw, workspaceId, piiAction);
             }
@@ -227,7 +228,7 @@ public final class StreamingPostureResolver {
             return fallback;
         }
         try {
-            return GuardrailAction.valueOf(raw.toUpperCase());
+            return GuardrailAction.valueOf(raw.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             // Named, not silent: a workspace that wrote BLOK believes it is blocking.
             log.warn("Invalid {} '{}' for workspace {}, using {}", key, raw, workspaceId, fallback);
