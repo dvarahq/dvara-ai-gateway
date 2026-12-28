@@ -54,6 +54,7 @@ public enum YamlProviderType {
     GROK("grok", Switch.API_KEY, true, false),
     VLLM("vllm", Switch.API_KEY, true, true),
     NVIDIA_NIM("nvidia-nim", Switch.API_KEY, true, false),
+    GREENPT("greenpt", Switch.API_KEY, true, false),
     TOGETHER("together", Switch.API_KEY, true, false),
     FIREWORKS("fireworks", Switch.API_KEY, true, false),
     OPENROUTER("openrouter", Switch.API_KEY, true, false),

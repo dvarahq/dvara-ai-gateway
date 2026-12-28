@@ -130,6 +130,7 @@ public class PropertySecretProvider implements SecretProvider {
             case "provider.grok.api-key" -> properties.getProviders().getGrok().getApiKey();
             case "provider.vllm.api-key" -> properties.getProviders().getVllm().getApiKey();
             case "provider.nvidia-nim.api-key" -> properties.getProviders().getNvidiaNim().getApiKey();
+            case "provider.greenpt.api-key" -> properties.getProviders().getGreenpt().getApiKey();
             case "provider.together.api-key" -> properties.getProviders().getTogether().getApiKey();
             case "provider.fireworks.api-key" -> properties.getProviders().getFireworks().getApiKey();
             case "provider.openrouter.api-key" -> properties.getProviders().getOpenrouter().getApiKey();

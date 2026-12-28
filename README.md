@@ -226,7 +226,7 @@ Each API's request and response shape is in [APIs and providers](https://dvarahq
 ## Supported providers
 
 OpenAI, Azure OpenAI, Azure AI Foundry, Anthropic, Google Gemini, Gemini and Claude on Google Cloud Vertex AI, AWS Bedrock, xAI Grok,
-Mistral, DeepSeek, Moonshot, ChatGLM (Zhipu), Cohere, Groq, Qwen, vLLM, NVIDIA NIM, Together AI, Fireworks AI, OpenRouter, DeepInfra, Cerebras, SambaNova, Perplexity, Databricks Model Serving, Amazon SageMaker AI, Baidu ERNIE (Qianfan) and Ollama, ElevenLabs for speech, Deepgram for speech to text, Tavily for web search, TypeSafe and Cloudflare Workers AI for decision models, Voyage AI, Jina AI and Nomic for embeddings, plus a mock provider for tests and demos.
+Mistral, DeepSeek, Moonshot, ChatGLM (Zhipu), Cohere, Groq, Qwen, vLLM, NVIDIA NIM, GreenPT, Together AI, Fireworks AI, OpenRouter, DeepInfra, Cerebras, SambaNova, Perplexity, Databricks Model Serving, Amazon SageMaker AI, Baidu ERNIE (Qianfan) and Ollama, ElevenLabs for speech, Deepgram for speech to text, Tavily for web search, TypeSafe and Cloudflare Workers AI for decision models, Voyage AI, Jina AI and Nomic for embeddings, plus a mock provider for tests and demos.
 `POST /v1/moderations` relays OpenAI's moderation models (`omni-moderation-latest` when no model is named), after
 the same policy, PII and guardrail checks as a chat call. Only text input is accepted. In `/v1/models`, a moderation
 model carries `supports_moderation: true`.
@@ -339,6 +339,7 @@ providers:
 | Qwen | ✅ | — | — | — | — |
 | vLLM | ✅ | ✅ | ✅ | ✅ | — |
 | NVIDIA NIM | ✅ | — | ✅ | — | — |
+| GreenPT (features vary by model) | ✅ | ✅ | ✅ | ✅ | — |
 | Together AI | ✅ | ✅ | ✅ | ✅ | — |
 | Fireworks AI | ✅ | ✅ | ✅ | ✅ | — |
 | OpenRouter | ✅ | ✅ | ✅ | ✅ | — |
@@ -354,6 +355,12 @@ providers:
 | Amazon SageMaker AI | ✅ | ✅ | ✅ | ✅ | — |
 | Baidu ERNIE (Qianfan) | ✅ | — | ✅ | — | — |
 | A named OpenAI-compatible host (compatible but uncertified) | ✅ | — | ✅ | — | — |
+
+[GreenPT](https://docs.greenpt.ai/get-started) uses `GREENPT_API_KEY` or the secret `provider.greenpt.api-key`
+with `GREENPT_ENABLED=true`. The default endpoint is `https://api.greenpt.ai/v1` (EU). For the
+[US endpoint](https://docs.greenpt.ai/regions), set `GREENPT_BASE_URL=https://api.us.greenpt.ai/v1`.
+Chat names such as `greenpt/deepseek-v4.1-flash-1214` and `greenpt/glm-5.4` use the `greenpt/` prefix for routing
+only. For `/v1/embeddings`, use `green-embedding` (EU) or `qwen3-embedding-8b` (EU and US) without a prefix.
 
 Baidu ERNIE uses Qianfan's OpenAI-compatible API with a Qianfan API Key (`QIANFAN_API_KEY`), and serves `ernie-*`
 chat models and the `embedding-*`, `bge-*` and `tao-*` embedding models. With `QIANFAN_AUTH=access-token` it uses the

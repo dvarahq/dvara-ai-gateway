@@ -162,6 +162,10 @@ dvara:
       nvidia-nim:
         enabled: ${NVIDIA_ENABLED:false}
         api-key: ${NVIDIA_API_KEY:}
+      greenpt:
+        enabled: ${GREENPT_ENABLED:false}
+        api-key: ${GREENPT_API_KEY:}
+        base-url: ${GREENPT_BASE_URL:}
       together:
         enabled: ${TOGETHER_ENABLED:false}
         api-key: ${TOGETHER_API_KEY:}

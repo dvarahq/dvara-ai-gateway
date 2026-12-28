@@ -77,6 +77,7 @@ public class ModelPrefixRoutingStrategy implements RoutingStrategy {
         map.put("deepinfra", "DEEPINFRA_API_KEY");
         map.put("openrouter", "OPENROUTER_API_KEY");
         map.put("fireworks", "FIREWORKS_API_KEY");
+        map.put("greenpt/", "GREENPT_API_KEY");
         map.put("together", "TOGETHER_API_KEY");
         map.put("nim", "NVIDIA_API_KEY");
         map.put("vllm", "VLLM_API_KEY");

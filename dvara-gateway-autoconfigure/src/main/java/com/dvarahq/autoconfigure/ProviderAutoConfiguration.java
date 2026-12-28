@@ -30,6 +30,7 @@ import com.dvarahq.providers.deepinfra.DeepInfraProvider;
 import com.dvarahq.providers.deepseek.DeepSeekProvider;
 import com.dvarahq.providers.fireworks.FireworksProvider;
 import com.dvarahq.providers.gemini.GeminiProvider;
+import com.dvarahq.providers.greenpt.GreenPtProvider;
 import com.dvarahq.providers.grok.GrokProvider;
 import com.dvarahq.providers.groq.GroqProvider;
 import com.dvarahq.providers.mistral.MistralProvider;
@@ -120,6 +121,7 @@ public class ProviderAutoConfiguration implements org.springframework.context.En
     static final String DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai";
     static final String OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
     static final String FIREWORKS_BASE_URL = "https://api.fireworks.ai/inference/v1";
+    static final String GREENPT_BASE_URL = "https://api.greenpt.ai/v1";
     static final String TOGETHER_BASE_URL = "https://api.together.xyz/v1";
     static final String NVIDIA_NIM_BASE_URL = "https://integrate.api.nvidia.com/v1";
 
@@ -683,6 +685,17 @@ public class ProviderAutoConfiguration implements org.springframework.context.En
         String baseUrl = cfg.getBaseUrl() != null ? cfg.getBaseUrl() : NVIDIA_NIM_BASE_URL;
         RestClient.Builder builder = clientFor("nvidia-nim", restClientBuilder, secretProvider);
         return new NvidiaNimProvider(secretProvider, baseUrl, builder);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(GreenPtProvider.class)
+    @ConditionalOnExpression("T(org.springframework.util.StringUtils).hasText('${dvara.llm-gateway.providers.greenpt.api-key:}') "
+            + "or '${dvara.llm-gateway.providers.greenpt.enabled:false}' == 'true'")
+    public GreenPtProvider greenptProvider(GatewayProperties props, SecretProvider secretProvider,
+            RestClient.Builder restClientBuilder) {
+        String url = props.getProviders().getGreenpt().getBaseUrl();
+        String baseUrl = url == null || url.isBlank() ? GREENPT_BASE_URL : url;
+        return new GreenPtProvider(secretProvider, baseUrl, clientFor("greenpt", restClientBuilder, secretProvider));
     }
 
     @Bean

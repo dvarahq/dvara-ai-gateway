@@ -29,6 +29,7 @@ import com.dvarahq.providers.deepinfra.DeepInfraProvider;
 import com.dvarahq.providers.deepseek.DeepSeekProvider;
 import com.dvarahq.providers.fireworks.FireworksProvider;
 import com.dvarahq.providers.gemini.GeminiProvider;
+import com.dvarahq.providers.greenpt.GreenPtProvider;
 import com.dvarahq.providers.grok.GrokProvider;
 import com.dvarahq.providers.groq.GroqProvider;
 import com.dvarahq.providers.mistral.MistralProvider;
@@ -181,6 +182,8 @@ public class ProviderFactory {
                 yield new DatabricksProvider(secret(), url, keyed(type, base));
             }
             case "nvidia-nim" -> new NvidiaNimProvider(secret(), or(url, ProviderAutoConfiguration.NVIDIA_NIM_BASE_URL),
+                    keyed(type, base));
+            case "greenpt" -> new GreenPtProvider(secret(), or(url, ProviderAutoConfiguration.GREENPT_BASE_URL),
                     keyed(type, base));
             case "together" -> new TogetherProvider(secret(), or(url, ProviderAutoConfiguration.TOGETHER_BASE_URL),
                     keyed(type, base));

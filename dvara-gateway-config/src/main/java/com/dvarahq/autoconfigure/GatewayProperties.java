@@ -60,6 +60,7 @@ public class GatewayProperties {
         private ProviderConfig grok         = new ProviderConfig();
         private ProviderConfig vllm         = new ProviderConfig();
         private ProviderConfig nvidiaNim    = new ProviderConfig();
+        private ProviderConfig greenpt      = new ProviderConfig();
         private ProviderConfig together     = new ProviderConfig();
         private ProviderConfig fireworks    = new ProviderConfig();
         private ProviderConfig openrouter   = new ProviderConfig();

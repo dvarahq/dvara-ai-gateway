@@ -136,6 +136,7 @@ class PropertySecretProviderTest {
         keyed.put("deepinfra", p.getDeepinfra());
         keyed.put("openrouter", p.getOpenrouter());
         keyed.put("fireworks", p.getFireworks());
+        keyed.put("greenpt", p.getGreenpt());
         keyed.put("together", p.getTogether());
         keyed.put("nvidia-nim", p.getNvidiaNim());
         keyed.put("vllm", p.getVllm());

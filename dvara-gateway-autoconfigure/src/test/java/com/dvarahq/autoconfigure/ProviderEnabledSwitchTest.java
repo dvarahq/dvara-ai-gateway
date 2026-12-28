@@ -18,6 +18,7 @@ package com.dvarahq.autoconfigure;
 import com.dvarahq.core.secret.SecretProvider;
 import com.dvarahq.providers.anthropic.AnthropicProvider;
 import com.dvarahq.providers.azureopenai.AzureOpenAiProvider;
+import com.dvarahq.providers.greenpt.GreenPtProvider;
 import com.dvarahq.providers.openai.OpenAiProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -41,10 +42,12 @@ class ProviderEnabledSwitchTest {
     @Test
     void enabledWithNoKeyRegistersTheProvider() {
         runner.withPropertyValues("dvara.llm-gateway.providers.openai.enabled=true",
-                        "dvara.llm-gateway.providers.anthropic.enabled=true")
+                        "dvara.llm-gateway.providers.anthropic.enabled=true",
+                        "dvara.llm-gateway.providers.greenpt.enabled=true")
                 .run(ctx -> {
                     assertThat(ctx).hasSingleBean(OpenAiProvider.class);
                     assertThat(ctx).hasSingleBean(AnthropicProvider.class);
+                    assertThat(ctx).hasSingleBean(GreenPtProvider.class);
                 });
     }
 
@@ -60,6 +63,7 @@ class ProviderEnabledSwitchTest {
                 .run(ctx -> {
                     assertThat(ctx).doesNotHaveBean(OpenAiProvider.class);
                     assertThat(ctx).doesNotHaveBean(AnthropicProvider.class);
+                    assertThat(ctx).doesNotHaveBean(GreenPtProvider.class);
                 });
     }
 
