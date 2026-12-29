@@ -289,7 +289,12 @@ public class McpPolicyFilter implements McpFilter {
                 .authGroups(authGroups)
                 .build();
         try {
-            return policyEngine.evaluate(buildPolicyContext(probe), buildSyntheticChatRequest(probe)).allowed();
+            PolicyContext context = buildPolicyContext(probe);
+            // The probe carries no arguments, so a rule on argument values cannot be judged yet: mark them
+            // not yet known, as for a sampled tool offer, or McpArgRule reads them as missing and matches,
+            // hiding a tool whose calls the rule would allow.
+            context.attributes().put(ARGUMENTS_NOT_YET_KNOWN, Boolean.TRUE);
+            return policyEngine.evaluate(context, buildSyntheticChatRequest(probe)).allowed();
         } catch (RuntimeException e) {
             log.warn("Policy evaluation failed while listing tool {} of server {}: {}", toolName,
                     server.getServerId(), e.getClass().getSimpleName());

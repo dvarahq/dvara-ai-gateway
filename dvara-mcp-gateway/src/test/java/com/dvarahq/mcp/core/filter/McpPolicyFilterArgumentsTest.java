@@ -176,4 +176,13 @@ class McpPolicyFilterArgumentsTest {
                 .isEqualTo(200);
         assertThat(offered.getPolicyHold()).as("a hold is decided when the model calls the tool").isNull();
     }
+
+    @Test
+    void aListedToolIsNotHiddenByARuleOnItsArguments_whichAreNotKnownYet() {
+        McpPolicyFilter filter = new McpPolicyFilter(engineWith(pathRule()),
+                Mockito.mock(com.dvarahq.core.audit.AuditWriter.class), ObservationRegistry.NOOP);
+        var server = com.dvarahq.gateway.core.mcp.McpServer.builder().serverId("filesystem").build();
+        assertThat(filter.allowsListing("w1", server, "read_file", "oauth", "issuer", "user-1", List.of()))
+                .isTrue();
+    }
 }
