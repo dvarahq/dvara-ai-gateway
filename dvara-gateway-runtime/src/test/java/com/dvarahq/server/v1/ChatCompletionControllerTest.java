@@ -39,6 +39,7 @@ import com.dvarahq.core.pii.PiiEnforcer;
 import com.dvarahq.core.policy.PolicyDecision;
 import com.dvarahq.core.ratelimit.RateLimiter;
 import com.dvarahq.core.routing.PriorityAdmissionController;
+import com.dvarahq.providers.greenpt.GreenPtProvider;
 import com.dvarahq.server.TestApiKey;
 import com.dvarahq.server.config.TestMetricsConfig;
 import com.dvarahq.server.service.ProviderDispatcher;
@@ -59,6 +60,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
@@ -358,6 +360,23 @@ class ChatCompletionControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.type").value("invalid_request_error"))
                 .andExpect(jsonPath("$.error.code").value("no_provider"));
+    }
+
+    @Test
+    void greenPtEmbeddingModelOnExplicitChatRoute_returns400() throws Exception {
+        // Selecting a provider by name bypasses supports().
+        var provider = new GreenPtProvider(key -> Optional.empty(), "https://example.invalid");
+        when(dispatcher.chat(any())).thenAnswer(inv -> provider.chat(inv.getArgument(0)));
+
+        mockMvc.perform(post("/v1/chat/completions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"model":"greenpt/green-embedding","messages":[{"role":"user","content":"Hi"}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.type").value("invalid_request_error"))
+                .andExpect(jsonPath("$.error.code").value("unsupported_capability"))
+                .andExpect(jsonPath("$.error.message").value(containsString("greenpt/green-embedding")));
     }
 
     @Test

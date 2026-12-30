@@ -15,9 +15,11 @@
  */
 package com.dvarahq.providers.greenpt;
 
+import com.dvarahq.core.exception.GatewayException;
 import com.dvarahq.core.model.ChatRequest;
 import com.dvarahq.core.model.EmbeddingRequest;
 import com.dvarahq.core.model.MultimodalMessage;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -29,7 +31,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -71,9 +73,9 @@ class GreenPtProviderTest {
         assertThat(provider.supportsEmbedding("greenpt/" + model)).isFalse();
         assertThat(provider.supports(chat("greenpt/" + model))).isFalse();
         // Naming a provider in a route bypasses supports().
-        assertThatIllegalArgumentException().isThrownBy(() -> provider.chat(chat("greenpt/" + model)));
-        assertThatIllegalArgumentException().isThrownBy(() -> provider.chat(chat(model)));
-        assertThatIllegalArgumentException().isThrownBy(() -> provider.streamChat(chat("greenpt/" + model)));
+        assertUnsupported("greenpt/" + model, () -> provider.chat(chat("greenpt/" + model)));
+        assertUnsupported(model, () -> provider.chat(chat(model)));
+        assertUnsupported("greenpt/" + model, () -> provider.streamChat(chat("greenpt/" + model)));
         server.verify();
     }
 
@@ -102,7 +104,8 @@ class GreenPtProviderTest {
     void leavesLegacyBgeRoutesToErnie() {
         assertThat(provider.supportsEmbedding("bge-multilingual-gemma2")).isFalse();
         assertThat(provider.supports(chat("greenpt/bge-multilingual-gemma2"))).isFalse();
-        assertThatIllegalArgumentException().isThrownBy(() -> provider.chat(chat("greenpt/bge-multilingual-gemma2")));
+        var request = chat("greenpt/bge-multilingual-gemma2");
+        assertUnsupported(request.getModel(), () -> provider.chat(request));
         server.verify();
     }
 
@@ -110,7 +113,7 @@ class GreenPtProviderTest {
     void refusesUnknownEmbeddingModelsBeforeCallingUpstream() {
         assertThat(provider.supportsEmbedding("green-embedding-extra")).isFalse();
         var request = EmbeddingRequest.builder().model("green-embedding-extra").input(List.of("hi")).build();
-        assertThatIllegalArgumentException().isThrownBy(() -> provider.embed(request));
+        assertUnsupported(request.getModel(), () -> provider.embed(request));
         server.verify();
     }
 
@@ -141,6 +144,13 @@ class GreenPtProviderTest {
         assertThat(provider.listModels()).extracting(m -> m.id())
                 .containsExactlyInAnyOrder("greenpt/glm-5.4", "green-embedding");
         server.verify();
+    }
+
+    private static void assertUnsupported(String model, ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOfSatisfying(GatewayException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("UNSUPPORTED_CAPABILITY"))
+                .hasMessageContaining(model);
     }
 
     private static ChatRequest chat(String model) {

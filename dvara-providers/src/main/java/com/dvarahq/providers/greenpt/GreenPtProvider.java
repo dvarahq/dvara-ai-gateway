@@ -15,6 +15,7 @@
  */
 package com.dvarahq.providers.greenpt;
 
+import com.dvarahq.core.exception.GatewayException;
 import com.dvarahq.core.model.ChatRequest;
 import com.dvarahq.core.model.EmbeddingRequest;
 import com.dvarahq.core.model.EmbeddingResponse;
@@ -75,7 +76,10 @@ public class GreenPtProvider extends AbstractOpenAiCompatibleProvider {
         String model = request.getModel();
         if (model != null && model.startsWith(PREFIX)) model = model.substring(PREFIX.length());
         // A route that selects a provider by name skips supports().
-        if (!isChatModel(model)) throw new IllegalArgumentException("Expected a GreenPT chat model");
+        if (!isChatModel(model)) {
+            throw new GatewayException("UNSUPPORTED_CAPABILITY",
+                    "GreenPT cannot use model '" + request.getModel() + "' for chat");
+        }
         Map<String, Object> body = super.buildChatBody(request);
         body.put("model", model);
         return body;
@@ -89,7 +93,8 @@ public class GreenPtProvider extends AbstractOpenAiCompatibleProvider {
     @Override
     public EmbeddingResponse embed(EmbeddingRequest request) {
         if (!supportsEmbedding(request.getModel())) {
-            throw new IllegalArgumentException("Expected a GreenPT embedding model");
+            throw new GatewayException("UNSUPPORTED_CAPABILITY",
+                    "GreenPT cannot use model '" + request.getModel() + "' for embeddings");
         }
         Map<String, Object> body = HostedEmbeddings.body(request);
         body.put("model", request.getModel());

@@ -28,16 +28,21 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Setting DVARA_GREENPT_LIVE_API_KEY opts into two billable calls against the EU endpoint. */
-@EnabledIfEnvironmentVariable(named = "DVARA_GREENPT_LIVE_API_KEY", matches = ".*\\S.*")
+/**
+ * Set DVARA_SMOKE_GREENPT_API_KEY and DVARA_SMOKE_GREENPT_MODEL (the chat model without the
+ * greenpt/ prefix) to opt into two billable calls against the EU endpoint.
+ */
+@EnabledIfEnvironmentVariable(named = "DVARA_SMOKE_GREENPT_API_KEY", matches = ".*\\S.*")
+@EnabledIfEnvironmentVariable(named = "DVARA_SMOKE_GREENPT_MODEL", matches = ".*\\S.*")
 class GreenPtProviderLiveSmokeTest {
 
+    private final String model = System.getenv("DVARA_SMOKE_GREENPT_MODEL");
     private final GreenPtProvider provider = new GreenPtProvider(
-            key -> Optional.ofNullable(System.getenv("DVARA_GREENPT_LIVE_API_KEY")), "https://api.greenpt.ai/v1");
+            key -> Optional.ofNullable(System.getenv("DVARA_SMOKE_GREENPT_API_KEY")), "https://api.greenpt.ai/v1");
 
     @Test
     void streamReportsUsage() {
-        var request = ChatRequest.builder().model("greenpt/deepseek-v4.1-flash-1214")
+        var request = ChatRequest.builder().model("greenpt/" + model)
                 .messages(List.of(MultimodalMessage.user("Say hi."))).stream(true).maxTokens(128).build();
         List<SseChunk> chunks = new ArrayList<>();
         provider.streamChat(request).forEachRemaining(chunks::add);
