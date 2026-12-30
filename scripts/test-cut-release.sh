@@ -197,6 +197,11 @@ PUBLISH_TO_CENTRAL=true CENTRAL_RELEASES_THIS_MONTH=4 cut "$d" "$X" --rc 1; rc=$
 check "a candidate is not counted: it is not published to Central" '[ "$rc" = 0 ] && grep -q "published to neither GitHub Packages nor Maven Central" "$d/out.log" && ! grep -qE "WARNING|WOULD REFUSE|Maven Central releases this month" "$d/out.log"'
 PUBLISH_TO_CENTRAL=true CENTRAL_RELEASES_THIS_MONTH=4 CENTRAL_BUDGET_OVERRIDE="a fix that cannot wait" cut "$d" "$X"; rc=$?
 check "the override passes the budget check without the warning, as release.yml's does" '[ "$rc" = 0 ] && grep -q "over the budget: CENTRAL_BUDGET_OVERRIDE is set (a fix that cannot wait)" "$d/out.log" && ! grep -qE "WARNING|WOULD REFUSE" "$d/out.log" && after "$d" | grep -q "GitHub Packages and Maven Central"'
+# With Maven Central switched off, the month's count does not matter: the script reads no budget and warns about none.
+CENTRAL_RELEASES_THIS_MONTH=4 cut "$d" "$X"; rc=$?
+check "switched off, the plan exits 0 and says GitHub Packages only" '[ "$rc" = 0 ] && grep -q "Maven artifacts: GitHub Packages only (PUBLISH_TO_CENTRAL is not true)" "$d/out.log"'
+check "switched off, the plan says nothing about the budget" '! grep -qE "WARNING|WOULD REFUSE|Maven Central releases this month|over the budget" "$d/out.log"'
+check "switched off, the plan's final message does not claim Maven Central" 'packages_only'
 check "no plan reached origin" '[ "$(refs "$d")" = "$before" ]'
 PUBLISH_TO_CENTRAL=true CENTRAL_RELEASES_THIS_MONTH=4 cut "$d" "$X" --execute; rc=$?
 [ "$rc" = 0 ] || sed 's/^/     /' "$d/out.log" | tail -30
