@@ -1,0 +1,44 @@
+# The release script's test: scripts/test-cut-release.sh runs scripts/cut-release.sh against a
+# scratch copy of this repository, with a stand-in gh, so nothing reaches GitHub. It sets the month's
+# Maven Central release count itself, so it never asks Central and needs no secret.
+#
+# It builds the copy with the Maven wrapper in each case and takes a few minutes, so it runs only
+# when the release script, its test, the budget helper or this file changes. Without it the test
+# went unrun, and a change to the script left it failing on main unnoticed.
+
+name: release-script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/cut-release.sh
+      - scripts/test-cut-release.sh
+      - scripts/central-budget.py
+      - .github/workflows/release-script.yml
+  pull_request:
+    paths:
+      - scripts/cut-release.sh
+      - scripts/test-cut-release.sh
+      - scripts/central-budget.py
+      - .github/workflows/release-script.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: maven
+
+      # Exits non-zero when any check fails; the log names each failing check on a FAIL line.
+      - name: Test the release script
+        run: scripts/test-cut-release.sh
