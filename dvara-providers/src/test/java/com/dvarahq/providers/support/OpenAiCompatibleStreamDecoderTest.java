@@ -425,4 +425,74 @@ class OpenAiCompatibleStreamDecoderTest {
         assertThat(usage.getCacheWriteTokens()).isEqualTo(10660);
         assertThat(usage.getPromptTokens()).isEqualTo(10663);
     }
+
+    @Test
+    @DisplayName("a chunk without usage between the finish reason and the usage chunk does not lose the usage")
+    void aChunkBeforeTheUsageChunkDoesNotLoseTheUsage() {
+        // Empty choices, an empty delta, and the chunk Azure OpenAI documents for its asynchronous content filter.
+        for (String between : List.of(
+                "{\"id\":\"c\",\"choices\":[]}",
+                "{\"id\":\"c\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"}}]}",
+                "{\"id\":\"\",\"model\":\"\",\"choices\":[{\"index\":0,\"finish_reason\":null,\"content_filter_offsets\":"
+                        + "{\"check_offset\":506,\"start_offset\":44,\"end_offset\":571}}],\"usage\":null}")) {
+            List<SseChunk> chunks = drain("""
+                    data: {"id":"c","choices":[{"index":0,"delta":{"content":"Hi"}}]}
+
+                    data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+                    data: %s
+
+                    data: {"id":"c","choices":[],"usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14}}
+
+                    data: [DONE]
+
+                    """.formatted(between));
+            assertThat(chunks).filteredOn(SseChunk::isDone).hasSize(1);
+            assertThat(chunks.getLast().getFinishReason()).isEqualTo("stop");
+            assertThat(chunks.getLast().getUsage()).as("usage after %s", between).isNotNull();
+            assertThat(chunks.getLast().getUsage().getTotalTokens()).isEqualTo(14);
+        }
+    }
+
+    @Test
+    @DisplayName("empty chunks after the finish reason, then [DONE] or the end of the stream, give one terminal without usage")
+    void emptyChunksAfterTheFinishThenTheEnd_giveOneTerminalWithoutUsage() {
+        String body = """
+                data: {"id":"c","choices":[{"index":0,"delta":{"content":"Hi"}}]}
+
+                data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+                data: {"id":"c","choices":[]}
+
+                data: {"id":"c","choices":[{"index":0,"delta":{"content":""}}]}
+
+                """;
+        for (String end : List.of("data: [DONE]\n\n", "")) {
+            List<SseChunk> chunks = drain(body + end);
+            assertThat(chunks).as("ending %s", end.isEmpty() ? "with the stream" : "with [DONE]")
+                    .filteredOn(SseChunk::isDone).hasSize(1);
+            assertThat(chunks.getLast().isDone()).isTrue();
+            assertThat(chunks.getLast().getFinishReason()).isEqualTo("stop");
+            assertThat(chunks.getLast().getUsage()).isNull();
+            assertThat(chunks).extracting(SseChunk::getDelta).contains("Hi");
+        }
+    }
+
+    @Test
+    @DisplayName("text after an empty chunk that follows the finish reason is still a provider error")
+    void textAfterAnEmptyChunkThatFollowsTheFinish_isAProviderError() {
+        String sse = """
+                data: {"id":"c","choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":"stop"}]}
+
+                data: {"id":"c","choices":[]}
+
+                data: {"id":"c","choices":[{"index":0,"delta":{"content":"more"}}]}
+
+                data: [DONE]
+
+                """;
+        assertThatThrownBy(() -> drain(sse))
+                .isInstanceOf(GatewayException.class)
+                .hasMessageContaining("after finish_reason");
+    }
 }

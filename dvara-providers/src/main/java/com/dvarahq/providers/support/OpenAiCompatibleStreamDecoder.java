@@ -51,11 +51,12 @@ import java.util.NoSuchElementException;
  *       fragments. Argument text is relayed whether the upstream sent it as a string or, as Mistral
  *       may, as a JSON object. A tool of any {@code type} but {@code function} is a
  *       {@code PROVIDER_ERROR}.</li>
- *   <li><b>Finish and usage</b> — the usage block arrives one chunk after the finish reason, so the
- *       chunk carrying {@code finish_reason} is held: a usage chunk (top-level, or Groq's
+ *   <li><b>Finish and usage</b> — the usage block arrives after the finish reason, so the chunk
+ *       carrying {@code finish_reason} is held: a usage chunk (top-level, or Groq's
  *       {@code x_groq.usage}) merges into it and the pair is emitted as one terminal chunk;
- *       {@code [DONE]} or end of stream emits it without usage. Content after the finish reason is a
- *       {@code PROVIDER_ERROR}.</li>
+ *       {@code [DONE]} or end of stream emits it without usage. A chunk with neither content nor
+ *       usage in between, such as Azure OpenAI's content-filter chunk, is passed over. Content after
+ *       the finish reason is a {@code PROVIDER_ERROR}.</li>
  *   <li><b>Incomplete streams</b> — a stream that ends, or sends {@code [DONE]}, before any finish
  *       reason is a {@code PROVIDER_ERROR}, as is an {@code error} payload part-way.</li>
  * </ul>
@@ -136,16 +137,21 @@ public final class OpenAiCompatibleStreamDecoder implements Iterator<SseChunk>, 
                     closeReader();
                     throw e;
                 }
-                // The usage block arrives one chunk after the one carrying finish_reason, and every
-                // consumer stops at the first done chunk. So the finish-reason chunk is held, and
-                // whatever comes next decides it: a usage chunk merges into it and the pair is emitted
-                // as the one terminal chunk; [DONE] or the end of the stream emits it without usage.
+                // The usage block arrives after the chunk carrying finish_reason, and every consumer
+                // stops at the first done chunk. So the finish-reason chunk is held until the usage
+                // decides it: a usage chunk merges into it and the pair is emitted as the one terminal
+                // chunk; [DONE] or the end of the stream emits it without usage. A chunk with neither
+                // content nor usage in between (empty choices, an empty delta, a content-filter chunk)
+                // is passed over, or the usage after it would be lost.
                 if (held != null) {
                     if (carriesContent(mapped)) {
                         done = true;
                         closeReader();
                         throw new GatewayException("PROVIDER_ERROR",
                                 "Upstream sent content after finish_reason; the stream is not a valid completion");
+                    }
+                    if (mapped.getUsage() == null) {
+                        continue;
                     }
                     done = true;
                     closeReader();
