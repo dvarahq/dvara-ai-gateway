@@ -175,6 +175,72 @@ class McpRegistryFilterTest {
                 .as("a bad chain is refused on an open server too").isEqualTo(403);
     }
 
+    /**
+     * A second agent, started as a child run of the chain's last agent, passes the chain on with its runtime's
+     * statement. The reader lets it through for that agent; the person's limits still apply, and the call is recorded
+     * with the agent that started it. Without a statement that holds, the chain is refused as before.
+     */
+    @Test
+    void aChildRunsToolCallKeepsThePersonsLimits_andAChainWithoutAStatementIsRefused() {
+        McpServer server = McpServer.builder().id("id-c").serverId("crm").workspaceId("workspace-1")
+                .status(McpServerStatus.ACTIVE).url("https://mcp.example").createdAt(Instant.now())
+                .allowedUsers(new com.dvarahq.gateway.core.registry.AllowedCallers(java.util.List.of("analysts"),
+                        null, java.util.List.of("booker"), java.util.List.of("k-agent")))
+                .build();
+        when(serverCache.get("crm", "workspace-1")).thenReturn(Optional.of(server));
+        var audit = mock(com.dvarahq.core.audit.AuditWriter.class);
+        filter.setAuditWriter(audit);
+        var hop = java.util.List.of(com.dvarahq.gateway.core.a2a.A2aDelegationChain.Hop.of("planner", "plan"));
+        var seen = new java.util.ArrayList<String>();
+        filter.setChainReader(new com.dvarahq.gateway.core.a2a.DelegationChainReader() {
+            @Override
+            public Read read(String token, String workspace, String agent) {
+                return read(token, workspace, agent, null);
+            }
+
+            @Override
+            public Read read(String token, String workspace, String agent, String childRun) {
+                seen.add(childRun);
+                var caller = new com.dvarahq.gateway.core.a2a.A2aDelegationChain.Caller("u-" + token, "iss",
+                        java.util.List.of(token.equals("analyst") ? "analysts" : "interns"));
+                var chainOf = new com.dvarahq.gateway.core.a2a.A2aDelegationChain(2, workspace, "s-1", hop, 0, 99,
+                        caller);
+                if ("child".equals(childRun)) {
+                    return new Valid(chainOf, new com.dvarahq.gateway.core.a2a.ChildRunStatements.Accepted("rt-1",
+                            java.util.List.of("planner", agent), java.util.List.of("run-1", "run-2")));
+                }
+                return new Invalid("agent_binding", childRun == null ? null : "bad_signature");
+            }
+        });
+        java.util.function.BiFunction<String, String, McpRequest> call = (person, statement) -> McpRequest.builder()
+                .serverId("crm").workspaceId("workspace-1").apiKeyId("k-agent").callingAgent("booker")
+                .delegationChainToken(person).childRunStatement(statement).build();
+
+        assertThat(filter.filter(call.apply("analyst", "child"), chain).getHttpStatus()).isEqualTo(200);
+        assertThat(seen).as("the statement reaches the reader").containsExactly("child");
+        verify(audit).write(org.mockito.ArgumentMatchers.argThat(e ->
+                com.dvarahq.gateway.core.a2a.ChildRunStatements.ACCEPTED_EVENT.equals(e.eventType())
+                        && "mcp".equals(e.payload().get("plane"))
+                        && "booker".equals(e.payload().get("acting_agent_id"))
+                        && "planner".equals(e.payload().get("started_by_agent_id"))
+                        && "u-analyst".equals(e.payload().get("on_behalf_of"))));
+
+        McpResponse narrowed = filter.filter(call.apply("intern", "child"), chain);
+        assertThat(narrowed.getHttpStatus()).as("a tool the person may not use").isEqualTo(403);
+        assertThat(narrowed.getErrorCode()).isEqualTo(McpRegistryFilter.RECORDED_CALLER_CODE);
+
+        McpResponse bare = filter.filter(call.apply("analyst", null), chain);
+        assertThat(bare.getHttpStatus()).isEqualTo(403);
+        assertThat(bare.getErrorCode()).isEqualTo("A2A_DELEGATION_CHAIN_INVALID");
+
+        McpResponse forged = filter.filter(call.apply("analyst", "forged"), chain);
+        assertThat(forged.getHttpStatus()).isEqualTo(403);
+        verify(audit).write(org.mockito.ArgumentMatchers.argThat(e ->
+                "A2A_DELEGATION_CHAIN_INVALID".equals(e.eventType())
+                        && "agent_binding".equals(e.payload().get("reason"))
+                        && "bad_signature".equals(e.payload().get("child_run_reason"))));
+    }
+
     @Test
     void runtimeDiscoveryListsDoNotCreateCallerRefusals_butReadsAndCallsStillDo() {
         McpServer server = McpServer.builder().id("id-runtime").serverId("crm").workspaceId("workspace-1")

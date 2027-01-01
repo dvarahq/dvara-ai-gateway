@@ -332,6 +332,19 @@ public class A2aRequest {
     private String delegationToken;
 
     /**
+     * The caller's {@code X-Dvara-Child-Run} statement: a child run's runtime sends it when the chain was handed to
+     * the agent whose run started this one. Unverified until the delegation chain filter reads it; never logged.
+     */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String childRunStatement;
+
+    /** Set when a child run's statement let the hop's chain pass to its calling agent; null otherwise. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private ChildRunStatements.Accepted childRun;
+
+    /**
      * The delegation chain this hop arrived with, verified. Null when the hop is the root of a new chain, or
      * when the guard is off.
      */

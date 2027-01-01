@@ -122,6 +122,9 @@ public class A2aDelegation implements com.dvarahq.gateway.core.a2a.DelegationCha
     private final LongSupplier nowEpochSeconds;
     /** The agent an API key acts as; none bound until {@link #setCallerAgents} is called. */
     private A2aCallerAgents callerAgents = A2aCallerAgents.NONE;
+    /** Checks a child run's statement; none accepted until {@link #setChildRunStatements} is called. */
+    private com.dvarahq.gateway.core.a2a.ChildRunStatements childRuns =
+            com.dvarahq.gateway.core.a2a.ChildRunStatements.NONE;
 
     public A2aDelegation(A2aDelegationSigner signer, A2aDelegationProperties properties, A2aAuditWriter auditWriter) {
         this(signer, properties, auditWriter, () -> Instant.now().getEpochSecond());
@@ -413,6 +416,68 @@ public class A2aDelegation implements com.dvarahq.gateway.core.a2a.DelegationCha
         this.callerAgents = callerAgents != null ? callerAgents : A2aCallerAgents.NONE;
     }
 
+    /**
+     * Checks the statement a child run's runtime sends when it passes on a chain handed to the agent whose run
+     * started it. Null keeps {@link com.dvarahq.gateway.core.a2a.ChildRunStatements#NONE}: such a chain is refused.
+     */
+    public void setChildRunStatements(com.dvarahq.gateway.core.a2a.ChildRunStatements childRuns) {
+        this.childRuns = childRuns != null ? childRuns : com.dvarahq.gateway.core.a2a.ChildRunStatements.NONE;
+    }
+
+    /** The verifier's answer; a verifier that throws refuses. */
+    private com.dvarahq.gateway.core.a2a.ChildRunStatements.Outcome childRun(String statement, String workspaceId,
+                                                                           String token, A2aDelegationChain chain,
+                                                                           String callingAgent) {
+        if (statement == null || statement.isBlank()) {
+            // No statement: the refusal it always was, with no further reason.
+            return new com.dvarahq.gateway.core.a2a.ChildRunStatements.Refused(null);
+        }
+        try {
+            var outcome = childRuns.check(statement.trim(), workspaceId, token, chain.lastAgent(),
+                    callingAgent.trim());
+            return outcome != null ? outcome
+                    : new com.dvarahq.gateway.core.a2a.ChildRunStatements.Refused("not_supported");
+        } catch (RuntimeException e) {
+            log.warn("A2A delegation: the child run statement check failed: {}", e.getClass().getSimpleName());
+            return new com.dvarahq.gateway.core.a2a.ChildRunStatements.Refused("check_failed");
+        }
+    }
+
+    /**
+     * {@code chain} as the calling agent carries it: the agents from the one after the chain's last agent down to
+     * the calling agent are added as hops with no skill, so the cycle and depth rules count them. Never a new
+     * caller or a later expiry.
+     */
+    static A2aDelegationChain throughChildRun(A2aDelegationChain chain,
+                                              com.dvarahq.gateway.core.a2a.ChildRunStatements.Accepted accepted) {
+        A2aDelegationChain through = chain;
+        for (String agent : accepted.agents().subList(1, accepted.agents().size())) {
+            through = through.append(A2aDelegationChain.Hop.of(agent, null));
+        }
+        return through;
+    }
+
+    /** The audit record of a chain a child run's statement let pass. Agent and run ids only, never a token. */
+    Map<String, Object> childRunPayload(String plane, String workspaceId, A2aDelegationChain chain,
+                                        com.dvarahq.gateway.core.a2a.ChildRunStatements.Accepted accepted,
+                                        String traceId) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("plane", plane);
+        payload.put("acting_agent_id", accepted.agents().getLast());
+        payload.put("started_by_agent_id", accepted.startedBy());
+        payload.put("lineage", accepted.agents());
+        payload.put("runs", accepted.runs());
+        payload.put("runtime_id", accepted.runtimeId());
+        payload.put("chain", chain.agents());
+        if (chain.caller() != null) {
+            payload.put("on_behalf_of", chain.caller().subject());
+            payload.put("on_behalf_of_issuer", chain.caller().issuer());
+        }
+        payload.put("trace_id", traceId);
+        payload.values().removeIf(Objects::isNull);
+        return payload;
+    }
+
     /** The workspace's mode; {@code off} whatever the setting when there is no signing key. */
     public A2aDelegationMode mode(String workspaceId) {
         return settings(workspaceId).mode();
@@ -425,6 +490,16 @@ public class A2aDelegation implements com.dvarahq.gateway.core.a2a.DelegationCha
      */
     @Override
     public Read read(String token, String workspaceId, String agentId) {
+        return read(token, workspaceId, agentId, null);
+    }
+
+    /**
+     * {@link #read(String, String, String)}, and a chain handed to another agent passes to {@code agentId} when
+     * {@code childRunStatement} holds. The caller writes the audit record of such a chain
+     * ({@link #childRunPayload}); this method records nothing.
+     */
+    @Override
+    public Read read(String token, String workspaceId, String agentId, String childRunStatement) {
         if (token == null || token.isBlank()) {
             return new Ignored();
         }
@@ -450,7 +525,12 @@ public class A2aDelegation implements com.dvarahq.gateway.core.a2a.DelegationCha
             return new Invalid("expired");
         }
         if (agentId != null && !agentId.isBlank() && !agentId.trim().equals(chain.lastAgent())) {
-            return new Invalid("agent_binding");
+            var outcome = childRun(childRunStatement, workspaceId, token, chain, agentId);
+            if (outcome instanceof com.dvarahq.gateway.core.a2a.ChildRunStatements.Accepted accepted) {
+                return new Valid(chain, accepted);
+            }
+            return new Invalid("agent_binding",
+                    ((com.dvarahq.gateway.core.a2a.ChildRunStatements.Refused) outcome).reason());
         }
         return new Valid(chain);
     }
@@ -681,11 +761,22 @@ public class A2aDelegation implements com.dvarahq.gateway.core.a2a.DelegationCha
         }
         // The gateway handed this chain to its last agent only. A key bound to another agent carrying it is a
         // replay: the chain was passed on.
+        String detail = null;
         if (reason == null && bound != null && !bound.equals(chain.lastAgent())) {
-            reason = "agent_binding";
+            // Unless the runtime states that the chain's last agent's run started this agent's run.
+            var outcome = childRun(request.getChildRunStatement(), request.getWorkspaceId(), token, chain, bound);
+            if (outcome instanceof com.dvarahq.gateway.core.a2a.ChildRunStatements.Accepted accepted) {
+                emit(A2aAuditEvents.DELEGATION_CHILD_RUN_ACCEPTED, request,
+                        childRunPayload("a2a", request.getWorkspaceId(), chain, accepted, request.getTraceId()));
+                request.setChildRun(accepted);
+                chain = throughChildRun(chain, accepted);
+            } else {
+                reason = "agent_binding";
+                detail = ((com.dvarahq.gateway.core.a2a.ChildRunStatements.Refused) outcome).reason();
+            }
         }
         if (reason != null) {
-            return Optional.of(refuse(request, reason, chain));
+            return Optional.of(refuse(request, reason, chain, detail));
         }
         // The chain names the caller only through the key's binding, set above. A chain can leak: a peer can
         // echo it back to whoever called it. So an unbound key that brings one keeps it for the cycle and depth rules,
@@ -754,11 +845,18 @@ public class A2aDelegation implements com.dvarahq.gateway.core.a2a.DelegationCha
     }
 
     private A2aResponse refuse(A2aRequest request, String reason, A2aDelegationChain chain) {
-        log.warn("A2A delegation chain refused: reason={} depth={} agents={} target={} trace_id={}", reason,
-                chain != null ? chain.depth() : null, chain != null ? chain.agents() : null,
+        return refuse(request, reason, chain, null);
+    }
+
+    private A2aResponse refuse(A2aRequest request, String reason, A2aDelegationChain chain, String childRunReason) {
+        log.warn("A2A delegation chain refused: reason={} child_run_reason={} depth={} agents={} target={} trace_id={}",
+                reason, childRunReason, chain != null ? chain.depth() : null, chain != null ? chain.agents() : null,
                 request.getTargetAgentId(), request.getTraceId());
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("reason", reason);
+        if (childRunReason != null) {
+            payload.put("child_run_reason", childRunReason);
+        }
         payload.put("observed", false);
         payload.put("source_agent_id", request.getSourceAgentId());
         payload.put("target_agent_id", request.getTargetAgentId());

@@ -192,6 +192,8 @@ public class NativeMcpServerConfiguration {
         // The delegation chain a run's runtime passes on with the agent's own token.
         String chain = request.getHeader(com.dvarahq.gateway.core.a2a.DelegationChainReader.HEADER);
         if (chain != null && !chain.isBlank()) ctx.put(DvaraNativeMcpHandler.DELEGATION_CHAIN_KEY, chain);
+        String childRun = request.getHeader(com.dvarahq.gateway.core.a2a.ChildRunStatements.HEADER);
+        if (childRun != null && !childRun.isBlank()) ctx.put(DvaraNativeMcpHandler.CHILD_RUN_KEY, childRun);
         // The end user and tags the caller names in headers; read with the request's _meta on tools/call.
         String endUser = request.getHeader(com.dvarahq.gateway.core.attribution.CallerAttribution.END_USER_HEADER);
         if (endUser != null) ctx.put(DvaraNativeMcpHandler.END_USER_KEY, endUser);

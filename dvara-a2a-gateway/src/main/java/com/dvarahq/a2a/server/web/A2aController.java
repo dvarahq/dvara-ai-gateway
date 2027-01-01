@@ -1111,6 +1111,7 @@ public class A2aController {
         // filter verifies it, for the session chosen below.
         request.setDelegationToken(com.dvarahq.a2a.core.delegation.A2aDelegation.inboundToken(
                 httpRequest.getHeader(com.dvarahq.a2a.core.delegation.A2aDelegation.HEADER), request.getParams()));
+        request.setChildRunStatement(httpRequest.getHeader(com.dvarahq.gateway.core.a2a.ChildRunStatements.HEADER));
         String sessionId = A2aSessionIds.resolve(header,
                 com.dvarahq.a2a.core.delegation.A2aDelegation.unverifiedSessionId(request.getDelegationToken()),
                 request.messageContextId());

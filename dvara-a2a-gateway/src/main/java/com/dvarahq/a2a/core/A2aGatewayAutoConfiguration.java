@@ -835,9 +835,12 @@ public class A2aGatewayAutoConfiguration {
             WorkspaceRepository workspaceRepository,
             org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistry,
             org.springframework.beans.factory.ObjectProvider<
-                    com.dvarahq.gateway.core.session.SessionHopBudgetStore> hopBudgets) {
+                    com.dvarahq.gateway.core.session.SessionHopBudgetStore> hopBudgets,
+            org.springframework.beans.factory.ObjectProvider<com.dvarahq.gateway.core.a2a.ChildRunStatements> childRuns) {
         var delegation = new com.dvarahq.a2a.core.delegation.A2aDelegation(signer, properties, auditWriter);
         delegation.setMeterRegistry(meterRegistry.getIfAvailable());
+        // A child run's statement, when a verifier is present; with none, a chain from another agent is refused.
+        delegation.setChildRunStatements(childRuns.getIfAvailable());
         // Each session's hop count: the gateways' cluster, else this pod's memory.
         var hopBudgetStore = hopBudgets.getIfAvailable(
                 com.dvarahq.gateway.core.session.InMemorySessionHopBudgetStore::new);

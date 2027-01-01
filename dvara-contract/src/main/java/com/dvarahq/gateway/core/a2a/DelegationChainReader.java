@@ -40,12 +40,26 @@ public interface DelegationChainReader {
     record Ignored() implements Read {
     }
 
-    /** A chain the gateway does not accept; {@code reason} is the same word the A2A refusal names. */
-    record Invalid(String reason) implements Read {
+    /**
+     * A chain the gateway does not accept; {@code reason} is the same word the A2A refusal names. {@code detail},
+     * when set, says more: why a child run's statement did not let the chain pass ({@link ChildRunStatements}).
+     */
+    record Invalid(String reason, String detail) implements Read {
+
+        public Invalid(String reason) {
+            this(reason, null);
+        }
     }
 
-    /** A chain the gateway signed, for this workspace and agent, not yet expired. */
-    record Valid(A2aDelegationChain chain) implements Read {
+    /**
+     * A chain the gateway signed, for this workspace and agent, not yet expired. {@code childRun} is set when the
+     * chain was handed to another agent and a child run's statement let it pass to the calling agent; null otherwise.
+     */
+    record Valid(A2aDelegationChain chain, ChildRunStatements.Accepted childRun) implements Read {
+
+        public Valid(A2aDelegationChain chain) {
+            this(chain, null);
+        }
     }
 
     /**
@@ -53,4 +67,13 @@ public interface DelegationChainReader {
      * to another agent is {@code agent_binding}.
      */
     Read read(String token, String workspaceId, String agentId);
+
+    /**
+     * Reads {@code token} as {@link #read(String, String, String)} does, and when the chain was handed to another
+     * agent than {@code agentId}, lets {@code childRunStatement} ({@link ChildRunStatements#HEADER}) pass it to
+     * {@code agentId}. A reader that cannot check statements ignores it.
+     */
+    default Read read(String token, String workspaceId, String agentId, String childRunStatement) {
+        return read(token, workspaceId, agentId);
+    }
 }

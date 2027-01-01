@@ -443,14 +443,19 @@ public class McpRegistryFilter implements McpFilter {
         if (chainReader == null || token == null || token.isBlank()) {
             return null;   // A1: no chain, the agent's rights alone
         }
-        var read = chainReader.read(token, request.getWorkspaceId(), request.getCallingAgent());
+        var read = chainReader.read(token, request.getWorkspaceId(), request.getCallingAgent(),
+                request.getChildRunStatement());
         if (read instanceof com.dvarahq.gateway.core.a2a.DelegationChainReader.Invalid invalid) {
-            log.info("MCP delegation chain refused: reason={} serverId={} trace_id={}", invalid.reason(),
-                    request.getServerId(), request.getTraceId());
+            log.info("MCP delegation chain refused: reason={} child_run_reason={} serverId={} trace_id={}",
+                    invalid.reason(), invalid.detail(), request.getServerId(), request.getTraceId());
             writeChainEvent(request, server, com.dvarahq.gateway.core.a2a.DelegationChainReader.INVALID_CODE,
-                    invalid.reason(), null);
+                    invalid.reason(), invalid.detail(), null);
             return errorResponse(403, com.dvarahq.gateway.core.a2a.DelegationChainReader.INVALID_CODE,
                     "The delegation chain is not valid: " + invalid.reason());
+        }
+        if (read instanceof com.dvarahq.gateway.core.a2a.DelegationChainReader.Valid child
+                && child.childRun() != null) {
+            writeChildRunEvent(request, server, child);
         }
         if (!(read instanceof com.dvarahq.gateway.core.a2a.DelegationChainReader.Valid valid)
                 || valid.chain().caller() == null
@@ -465,12 +470,47 @@ public class McpRegistryFilter implements McpFilter {
         }
         log.info("MCP recorded caller not allowed: serverId={} trace_id={}", request.getServerId(),
                 request.getTraceId());
-        writeChainEvent(request, server, RECORDED_CALLER_CODE, null, recorded);
+        writeChainEvent(request, server, RECORDED_CALLER_CODE, null, null, recorded);
         return errorResponse(403, RECORDED_CALLER_CODE, "The caller the run acts for is not on the allowed users of MCP"
                 + " server '" + request.getServerId() + "'");
     }
 
+    /** The record of a call whose chain a child run's statement let pass. Agent and run ids, never a token. */
+    private void writeChildRunEvent(McpRequest request, McpServer server,
+                                    com.dvarahq.gateway.core.a2a.DelegationChainReader.Valid valid) {
+        if (auditWriter == null) {
+            return;
+        }
+        String code = com.dvarahq.gateway.core.a2a.ChildRunStatements.ACCEPTED_EVENT;
+        try {
+            var accepted = valid.childRun();
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("plane", "mcp");
+            payload.put("server_id", request.getServerId());
+            payload.put("operation", request.getOperation());
+            payload.put("tool_name", request.getToolName());
+            payload.put("api_key_id", request.getApiKeyId());
+            payload.put("acting_agent_id", accepted.agents().getLast());
+            payload.put("started_by_agent_id", accepted.startedBy());
+            payload.put("lineage", accepted.agents());
+            payload.put("runs", accepted.runs());
+            payload.put("runtime_id", accepted.runtimeId());
+            payload.put("chain", valid.chain().agents());
+            var recorded = valid.chain().caller();
+            if (recorded != null) {
+                payload.put("on_behalf_of", recorded.subject());
+                payload.put("on_behalf_of_issuer", recorded.issuer());
+            }
+            payload.put("trace_id", request.getTraceId());
+            payload.values().removeIf(java.util.Objects::isNull);
+            auditWriter.write(new AuditEvent(Ids.newId(), Instant.now(), request.getWorkspaceId(), code, payload));
+        } catch (Exception e) {
+            log.warn("Failed to write {} audit event: {}", code, e.getMessage());
+        }
+    }
+
     private void writeChainEvent(McpRequest request, McpServer server, String code, String reason,
+                                 String childRunReason,
                                  com.dvarahq.gateway.core.a2a.A2aDelegationChain.Caller recorded) {
         if (auditWriter == null) {
             return;
@@ -483,6 +523,7 @@ public class McpRegistryFilter implements McpFilter {
             payload.put("api_key_id", request.getApiKeyId());
             payload.put("acting_agent_id", request.getCallingAgent());
             payload.put("reason", reason);
+            payload.put("child_run_reason", childRunReason);
             if (recorded != null) {
                 payload.put("on_behalf_of", recorded.subject());
                 payload.put("on_behalf_of_issuer", recorded.issuer());

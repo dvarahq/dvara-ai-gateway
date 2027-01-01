@@ -173,6 +173,14 @@ public class McpRequest {
     private String delegationChainToken;
 
     /**
+     * A child run's statement ({@code X-Dvara-Child-Run}), sent beside {@link #delegationChainToken} when the
+     * chain was handed to the agent whose run started this one. Excluded from toString()/equals() like a token.
+     */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private String childRunStatement;
+
+    /**
      * Set when this call's token was exchanged (RFC 8693): what it is recorded as. Never a token. Null for a
      * call that sent a stored credential or the caller's own token.
      */

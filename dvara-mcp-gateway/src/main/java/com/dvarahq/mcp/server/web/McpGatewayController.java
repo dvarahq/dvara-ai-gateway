@@ -183,6 +183,7 @@ public class McpGatewayController {
                 .delegatedToken(delegatedToken)
                 // The delegation chain a run's runtime passes on with the agent's own token.
                 .delegationChainToken(httpRequest.getHeader(com.dvarahq.gateway.core.a2a.DelegationChainReader.HEADER))
+                .childRunStatement(httpRequest.getHeader(com.dvarahq.gateway.core.a2a.ChildRunStatements.HEADER))
                 // The client's headers a server may have forwarded; it forwards only those it lists.
                 .clientHeaders(McpClientHeaders.capture(httpRequest))
                 .traceId(traceId)

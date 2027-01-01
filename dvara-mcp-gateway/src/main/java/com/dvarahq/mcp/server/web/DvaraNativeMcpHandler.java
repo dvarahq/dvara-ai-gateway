@@ -106,6 +106,8 @@ public class DvaraNativeMcpHandler implements McpStatelessServerHandler {
     public static final String DELEGATED_KEY = "dvara.mcp.delegatedToken";
     /** The delegation chain a run's runtime passes on ({@code X-Dvara-Delegation}). */
     public static final String DELEGATION_CHAIN_KEY = "dvara.mcp.delegationChain";
+    /** A child run's statement, beside the chain ({@code X-Dvara-Child-Run}). */
+    public static final String CHILD_RUN_KEY = "dvara.mcp.childRun";
     /** The raw {@code X-Dvara-End-User} and {@code X-Dvara-Tags} headers, parsed with {@code _meta} per call. */
     public static final String END_USER_KEY = "dvara.mcp.endUser";
     public static final String TAGS_KEY = "dvara.mcp.tags";
@@ -1049,6 +1051,7 @@ public class DvaraNativeMcpHandler implements McpStatelessServerHandler {
                 .traceId(str(context.get(TRACE_KEY)))  // trace_id on the audit events and tool-call row
                 .delegatedToken(str(context.get(DELEGATED_KEY)))
                 .delegationChainToken(str(context.get(DELEGATION_CHAIN_KEY)))  // on-behalf-of upstream token
+                .childRunStatement(str(context.get(CHILD_RUN_KEY)))
                 .clientHeaders(clientHeaders(context))
                 .attribution(attribution)
                 .serverId(serverId)
@@ -1314,6 +1317,7 @@ public class DvaraNativeMcpHandler implements McpStatelessServerHandler {
                 .traceId(str(context.get(TRACE_KEY)))
                 .delegatedToken(str(context.get(DELEGATED_KEY)))
                 .delegationChainToken(str(context.get(DELEGATION_CHAIN_KEY)))
+                .childRunStatement(str(context.get(CHILD_RUN_KEY)))
                 .clientHeaders(clientHeaders(context))
                 .attribution(attributionOrNone(context, params))  // checked in dispatch
                 .serverId(serverId)

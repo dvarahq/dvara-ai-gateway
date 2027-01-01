@@ -132,6 +132,10 @@ public final class A2aAuditEvents {
      */
     public static final String DELEGATION_TOKEN_ECHO_REMOVED = "A2A_DELEGATION_TOKEN_ECHO_REMOVED";
 
+    /** A chain a child run's statement let pass to the calling agent (one name on every plane). */
+    public static final String DELEGATION_CHILD_RUN_ACCEPTED =
+            com.dvarahq.gateway.core.a2a.ChildRunStatements.ACCEPTED_EVENT;
+
     // --- Human approval gate ---
     /** A hop matched an approval rule and is paused awaiting a human decision. */
     public static final String APPROVAL_REQUESTED = "A2A_APPROVAL_REQUESTED";
