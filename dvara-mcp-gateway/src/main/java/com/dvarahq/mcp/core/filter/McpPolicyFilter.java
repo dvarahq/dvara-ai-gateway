@@ -289,12 +289,9 @@ public class McpPolicyFilter implements McpFilter {
                 .authGroups(authGroups)
                 .build();
         try {
-            PolicyContext context = buildPolicyContext(probe);
-            // The probe carries no arguments, so a rule on argument values cannot be judged yet: mark them
-            // not yet known, as for a sampled tool offer, or McpArgRule reads them as missing and matches,
-            // hiding a tool whose calls the rule would allow.
-            context.attributes().put(ARGUMENTS_NOT_YET_KNOWN, Boolean.TRUE);
-            return policyEngine.evaluate(context, buildSyntheticChatRequest(probe)).allowed();
+            // The probe carries no arguments. Unless they are marked not yet known, McpArgRule reads them as
+            // missing and matches, hiding a tool whose calls the rule would allow.
+            return policyEngine.evaluate(buildPolicyContext(probe, true), buildSyntheticChatRequest(probe)).allowed();
         } catch (RuntimeException e) {
             log.warn("Policy evaluation failed while listing tool {} of server {}: {}", toolName,
                     server.getServerId(), e.getClass().getSimpleName());
@@ -306,6 +303,12 @@ public class McpPolicyFilter implements McpFilter {
     public static final String TOOL_ANNOTATIONS_ATTRIBUTE = "mcp.tool_annotations";
 
     private PolicyContext buildPolicyContext(McpRequest request) {
+        // A tool offered in sampling has no arguments yet: a rule on them is left out until the model calls the tool.
+        return buildPolicyContext(request, McpRequest.SAMPLED_TOOL_OFFER.equals(request.getSampledToolCheck()));
+    }
+
+    /** @param argumentsNotYetKnown the tool is only offered or listed, so a rule on its arguments does not match yet */
+    private PolicyContext buildPolicyContext(McpRequest request, boolean argumentsNotYetKnown) {
         Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put("mcp.server_id", request.getServerId());
         attributes.put("mcp.operation", request.getOperation());
@@ -330,8 +333,7 @@ public class McpPolicyFilter implements McpFilter {
         if (request.getAuthGroups() != null && !request.getAuthGroups().isEmpty()) {
             attributes.put(AUTH_GROUPS_ATTRIBUTE, List.copyOf(request.getAuthGroups()));
         }
-        // A tool offered in sampling has no arguments yet: a rule on them is left out until the model calls the tool.
-        if (McpRequest.SAMPLED_TOOL_OFFER.equals(request.getSampledToolCheck())) {
+        if (argumentsNotYetKnown) {
             attributes.put(ARGUMENTS_NOT_YET_KNOWN, Boolean.TRUE);
         }
         // Whether the arguments were validated against the tool's inputSchema (absent: no schema).
