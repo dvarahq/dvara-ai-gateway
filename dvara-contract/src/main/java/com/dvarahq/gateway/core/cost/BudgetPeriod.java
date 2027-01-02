@@ -15,6 +15,8 @@
  */
 package com.dvarahq.gateway.core.cost;
 
+import java.util.Locale;
+
 
 /**
  * Budget period for cap enforcement. Period boundaries are computed on the fly
@@ -39,7 +41,7 @@ public enum BudgetPeriod {
             return MONTHLY;
         }
         try {
-            return valueOf(value.toUpperCase());
+            return valueOf(value.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return MONTHLY;
         }
