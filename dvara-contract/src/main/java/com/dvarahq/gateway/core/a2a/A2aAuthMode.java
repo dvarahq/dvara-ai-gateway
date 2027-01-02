@@ -15,6 +15,8 @@
  */
 package com.dvarahq.gateway.core.a2a;
 
+import java.util.Locale;
+
 /**
  * How DVARA authenticates to an upstream A2A peer agent (mirrors {@code McpAuthMode}).
  *
@@ -39,7 +41,7 @@ public enum A2aAuthMode {
             return STORED;
         }
         try {
-            return valueOf(value.trim().toUpperCase());
+            return valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return STORED;
         }

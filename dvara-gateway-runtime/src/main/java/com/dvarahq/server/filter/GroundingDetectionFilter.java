@@ -39,6 +39,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 
@@ -245,7 +246,7 @@ public class GroundingDetectionFilter implements ChatFilter {
             return config.action();
         }
         try {
-            return GuardrailAction.valueOf(stored.trim().toUpperCase());
+            return GuardrailAction.valueOf(stored.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             // Inherit the default, and say so: a workspace that misspelt BLOCK is getting LOG, and
             // would otherwise have no way to find out.

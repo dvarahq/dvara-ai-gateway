@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -400,7 +401,7 @@ public class McpInjectionFilter implements McpFilter {
 
                 Object mcpAction = meta.get("guardrail.mcp-injection.action");
                 if (mcpAction != null) {
-                    String val = mcpAction.toString().toUpperCase();
+                    String val = mcpAction.toString().toUpperCase(Locale.ROOT);
                     if ("BLOCK".equals(val) || "FLAG".equals(val) || "SANITIZE".equals(val)) {
                         action = val;
                     }

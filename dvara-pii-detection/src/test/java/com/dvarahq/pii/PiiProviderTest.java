@@ -17,6 +17,8 @@ package com.dvarahq.pii;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PiiProviderTest {
@@ -31,6 +33,17 @@ class PiiProviderTest {
     void fromString_presidio() {
         assertThat(PiiProvider.fromString("presidio")).isEqualTo(PiiProvider.PRESIDIO);
         assertThat(PiiProvider.fromString("PRESIDIO")).isEqualTo(PiiProvider.PRESIDIO);
+    }
+
+    @Test
+    void fromString_presidio_underTurkishLocale() {
+        Locale saved = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            assertThat(PiiProvider.fromString("presidio")).isEqualTo(PiiProvider.PRESIDIO);
+        } finally {
+            Locale.setDefault(saved);
+        }
     }
 
     @Test

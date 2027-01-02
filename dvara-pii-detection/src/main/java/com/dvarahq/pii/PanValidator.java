@@ -15,6 +15,8 @@
  */
 package com.dvarahq.pii;
 
+import java.util.Locale;
+
 /**
  * Format validator for an India PAN (Permanent Account Number).
  *
@@ -46,7 +48,7 @@ final class PanValidator {
         if (pan == null || pan.length() != 10) {
             return false;
         }
-        String p = pan.toUpperCase();
+        String p = pan.toUpperCase(Locale.ROOT);
         for (int i = 0; i < 5; i++) {
             if (!Character.isLetter(p.charAt(i))) {
                 return false;

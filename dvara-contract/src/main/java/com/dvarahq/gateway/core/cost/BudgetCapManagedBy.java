@@ -15,6 +15,8 @@
  */
 package com.dvarahq.gateway.core.cost;
 
+import java.util.Locale;
+
 
 /**
  * Provenance of a {@link BudgetCap} — who is allowed to mutate it.
@@ -40,7 +42,7 @@ public enum BudgetCapManagedBy {
     public static BudgetCapManagedBy fromString(String s) {
         if (s == null) return PLATFORM;
         try {
-            return valueOf(s.trim().toUpperCase());
+            return valueOf(s.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return PLATFORM;
         }
