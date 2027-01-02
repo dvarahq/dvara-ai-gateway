@@ -329,6 +329,14 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
             if (StdioSwitch.StdioDisabled.find(e) != null) {
                 return StdioSwitch.refusal(server);   // the backstop; nothing was started
             }
+            UpstreamRefusal refusal = UpstreamRefusal.find(e);
+            if (refusal != null) {
+                // The server is up and answered. The session and the kept revision did nothing wrong, and other
+                // callers may be using them, so both stay.
+                log.warn("MCP server refused the call: server={} op={} tool={} status={} reason={}",
+                        server.getServerId(), requested, request.getToolName(), refusal.status(), refusal.reason());
+                return refusedResponse(refusal, latencyMs);
+            }
             McpServerPinMismatch mismatch = pinMismatch(server, e);
             if (mismatch != null) {
                 evict(poolKey(server));
@@ -517,6 +525,33 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
     /** The key, inside a refusal's {@code error}, of the JSON-RPC error the upstream answered with. */
     public static final String UPSTREAM_ERROR = "upstream_error";
 
+    /** The code for a call the server refused with 401 or 403. */
+    public static final String SERVER_REFUSED = "mcp_server_refused";
+
+    /** The key, inside a refusal's {@code error}, of the status the server refused the caller with. */
+    public static final String UPSTREAM_STATUS = "upstream_status";
+
+    /**
+     * The response for a call the server refused with 401 or 403. It is 403 for both: a 401 from the gateway says the
+     * caller's own gateway credential is bad, and here it is not. The server's status is {@code upstream_status}. Its
+     * reason, when there is a safe one, goes to the caller and not to the audit record, as any text a server wrote.
+     */
+    static McpResponse refusedResponse(UpstreamRefusal refusal, long latencyMs) {
+        String message = "The MCP server refused the call (HTTP " + refusal.status() + ")"
+                + (refusal.reason() != null ? ": " + refusal.reason() : ".");
+        return McpResponse.builder()
+                .httpStatus(403)
+                .body(Map.of("error", Map.of("message", message, "type", "mcp_error", "code", SERVER_REFUSED,
+                        UPSTREAM_STATUS, refusal.status())))
+                .latencyMs(latencyMs)
+                .responseBytes(0)
+                .errorCode(SERVER_REFUSED)
+                .errorMessage(message)
+                .errorMessageQuotesContent(refusal.reason() != null)
+                .upstreamStatus(refusal.status())
+                .build();
+    }
+
     /** The server could not be reached, or its session could not start: unavailable rather than failing. */
     static boolean unavailable(String reason) {
         return reason.contains("refused") || reason.contains("could not be resolved")
@@ -550,7 +585,7 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
 
     /**
      * Native health probe — initialize (if needed) + {@code ping}. A server on 2026-07-28, which removed
-     * {@code ping}, is asked {@code server/discover} instead.
+     * {@code ping}, is asked {@code server/discover} instead. One that answers 401 or 403 is up.
      */
     public boolean ping(McpServer server, String credential) {
         try {
@@ -566,6 +601,9 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
             });
             return true;
         } catch (Exception e) {
+            if (UpstreamRefusal.find(e) != null) {
+                return true;
+            }
             log.debug("Native MCP ping failed for {}: {}", server.getServerId(), e.getMessage());
             evict(poolKey(server));
             return false;
@@ -710,7 +748,8 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
         try {
             return call.apply(session);
         } catch (RuntimeException e) {
-            if (!session.unknownToServer && !sessionNotFound(e)) {
+            // A refusal is this call's own answer, whatever another call or the event stream learned of the session.
+            if (UpstreamRefusal.find(e) != null || !session.unknownToServer && !sessionNotFound(e)) {
                 throw session.explain(e);
             }
             // The server no longer knows the pooled session, as after a restart: it answered 404 (or 400) to
@@ -878,7 +917,7 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
                 : McpUpstreamSigV4.signer(server, credential, clockSkew);
         return switch (transport) {
             case STREAMABLE_HTTP -> HttpClientStreamableHttpTransport.builder(server.getUrl())
-                    .clientBuilder(limitedClient(server, limits, onRefusal, signer))
+                    .clientBuilder(limitedClient(server, credential, limits, onRefusal, signer))
                     .endpoint(server.getEndpointPath() != null ? server.getEndpointPath() : "/mcp")
                     .jsonMapper(JSON)
                     .httpRequestCustomizer(McpUpstreamTracing.customizer(auth(server, credential)))
@@ -919,13 +958,19 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
     /**
      * HTTP/1.1 through the guarded client, which checks the address it connects to, with every answer held to
      * the limits. A STDIO server is a local process, not an HTTP answer; its messages are held by
-     * {@link BoundedStdioClientTransport} instead ({@link #sdkMessageLimit}).
+     * {@link BoundedStdioClientTransport} instead ({@link #sdkMessageLimit}). A request the server refuses with 401
+     * or 403 fails with {@link UpstreamRefusal}, on either revision.
      */
-    private java.net.http.HttpClient.Builder limitedClient(McpServer server, ResponseLimits limits,
+    private java.net.http.HttpClient.Builder limitedClient(McpServer server, String credential, ResponseLimits limits,
             java.util.function.Consumer<ResponseTooLargeException> onRefusal,
             com.dvarahq.gateway.core.aws.UpstreamSigV4Signer signer) {
         refuseIfUnpinned(server);
-        return ResponseLimitedHttpClient.builder(clients.builder(tlsKeyPin(server), signer), limits, onRefusal);
+        // What the request carries that the server's reason must not bring back.
+        List<String> sent = new java.util.ArrayList<>(McpUpstreamAuthHeaders.headers(server, credential).values());
+        sent.add(credential);
+        String host = endpointOf(server).getHost();
+        return ResponseLimitedHttpClient.refusing(clients.builder(tlsKeyPin(server), signer), limits, onRefusal,
+                (status, body) -> new UpstreamRefusal(status, UpstreamRefusalReason.of(body, JSON, sent, host)));
     }
 
     /** Each host's clock skew, shared by every SigV4 server this connector signs for. */
@@ -1211,10 +1256,10 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
      * {@code server/discover} offered, or {@code null} when it was not read.
      */
     record Era(String fingerprint, String version, Map<String, Object> capabilities, long expiresAtNanos,
-               boolean keep, com.dvarahq.gateway.core.mcp.McpServerIdentity identity) {
+               com.dvarahq.gateway.core.mcp.McpServerIdentity identity) {
 
-        Era(String fingerprint, String version, Map<String, Object> capabilities, long expiresAtNanos, boolean keep) {
-            this(fingerprint, version, capabilities, expiresAtNanos, keep, null);
+        Era(String fingerprint, String version, Map<String, Object> capabilities, long expiresAtNanos) {
+            this(fingerprint, version, capabilities, expiresAtNanos, null);
         }
 
         boolean modern() {
@@ -1283,12 +1328,11 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
                 && (!kept.modern() || !stdio(server) || stdioAlive(key))) {
             return kept;
         }
-        Era found = discover(server, credential, fingerprint);
-        if (found.keep()) {
-            eras.put(key, found);
-        } else {
-            eras.remove(key);
+        if (refresh) {
+            eras.remove(key);   // it no longer holds, whether or not the server now says which one does
         }
+        Era found = discover(server, credential, fingerprint);
+        eras.put(key, found);
         if (stdio(server) && !found.modern()) {
             // A STDIO server on a handshake revision gets a fresh process from the SDK path, which opens it
             // with initialize. The process the probe ran on is stopped, off the caller's thread.
@@ -1311,9 +1355,10 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
      *       handshake server.</li>
      *   <li>{@code -32022}: the server is modern; the revision is chosen from its {@code data.supported}.</li>
      *   <li>{@code -32020} or {@code -32021}: the server is modern and took the version sent.</li>
-     *   <li>Anything else is "a legacy server": the call goes through {@code initialize}, as before (BR-002). A 401 or
-     *       403 says nothing about the revision, so that answer is used once and not kept.</li>
+     *   <li>Anything else is "a legacy server": the call goes through {@code initialize}, as before (BR-002).</li>
      * </ul>
+     * A 401 or 403 is about the caller or the credential, never the revision, whatever its body says. It is thrown as
+     * an {@link UpstreamRefusal}: nothing is kept, and the handshake is not tried.
      */
     private Era discover(McpServer server, String credential, String fingerprint) throws java.io.IOException {
         // A STDIO server's revision is kept for the life of its process, as the specification says a client
@@ -1331,35 +1376,34 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
             // initialize, or does not start, is left to the handshake path, which reports it as before.
             log.debug("STDIO MCP server gave no 2026-07-28 answer; using the handshake: server={} reason={}",
                     server.getServerId(), e.getMessage());
-            return new Era(fingerprint, null, null, expires, true);
+            return new Era(fingerprint, null, null, expires);
         }
         if (answer.result() != null) {
             Object supported = answer.result().get("supportedVersions");
             if (!(supported instanceof List<?> list)) {
-                return new Era(fingerprint, null, null, expires, true);
+                return new Era(fingerprint, null, null, expires);
             }
             String version = choose(list);
             Map<String, Object> discovered = answer.result();
             if (version != null && !version.equals(STATELESS_VERSIONS.getFirst())) {
                 discovered = probe(server, credential, version).result();
             }
-            return new Era(fingerprint, version, capabilitiesOf(discovered), expires, true, identityOf(discovered));
+            return new Era(fingerprint, version, capabilitiesOf(discovered), expires, identityOf(discovered));
         }
         if (answer.error() != null && answer.error().code() == StatelessMcpClient.UNSUPPORTED_PROTOCOL_VERSION) {
             Object supported = answer.error().data() instanceof Map<?, ?> data ? data.get("supported") : null;
             String version = choose(supported instanceof List<?> list ? list : List.of());
             if (version == null) {
-                return new Era(fingerprint, null, null, expires, true);
+                return new Era(fingerprint, null, null, expires);
             }
             StatelessMcpClient.Answer again = probe(server, credential, version);
             return new Era(fingerprint, version, again.result() != null ? capabilitiesOf(again.result()) : null,
-                    expires, true, identityOf(again.result()));
+                    expires, identityOf(again.result()));
         }
         if (answer.modernError()) {
-            return new Era(fingerprint, STATELESS_VERSIONS.getFirst(), null, expires, true);
+            return new Era(fingerprint, STATELESS_VERSIONS.getFirst(), null, expires);
         }
-        boolean authRefusal = answer.status() == 401 || answer.status() == 403;
-        return new Era(fingerprint, null, null, expires, !authRefusal);
+        return new Era(fingerprint, null, null, expires);
     }
 
     /**
@@ -1490,7 +1534,7 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
             return stdioClient(server);
         }
         ResponseLimits workspaceLimits = limits.limitsFor(server.getWorkspaceId());
-        java.net.http.HttpClient http = limitedClient(server, workspaceLimits, refusal -> { },
+        java.net.http.HttpClient http = limitedClient(server, credential, workspaceLimits, refusal -> { },
                         McpUpstreamSigV4.signer(server, credential, clockSkew))
                 .connectTimeout(CONNECT_TIMEOUT)
                 .build();
@@ -1849,12 +1893,17 @@ public class NativeMcpUpstreamConnector implements McpUpstreamConnector {
         if (!statelessEligible(server)) {
             return null;
         }
-        Era era = era(server, credential, false);
-        if (!era.modern()) {
+        StatelessMcpClient.Answer answer;
+        try {
+            Era era = era(server, credential, false);
+            if (!era.modern()) {
+                return null;
+            }
+            answer = statelessClient(server, credential).send(era.version(), McpSchema.METHOD_RESOURCES_READ,
+                    Map.of("uri", uri), declared(offer, era), credential, Map.of(), null);
+        } catch (UpstreamRefusal refused) {
             return null;
         }
-        StatelessMcpClient.Answer answer = statelessClient(server, credential).send(era.version(),
-                McpSchema.METHOD_RESOURCES_READ, Map.of("uri", uri), declared(offer, era), credential, Map.of(), null);
         if (answer.error() != null || answer.result() == null) {
             return null;
         }

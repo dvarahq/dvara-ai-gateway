@@ -1208,6 +1208,12 @@ public class DvaraNativeMcpHandler implements McpStatelessServerHandler {
                 }
             }
         }
+        // A server that refused the caller: its own status, 401 or 403, beside the gateway's.
+        if (response.getBody() != null && response.getBody().get("error") instanceof Map<?, ?> error
+                && error.get(com.dvarahq.mcp.core.upstream.NativeMcpUpstreamConnector.UPSTREAM_STATUS)
+                instanceof Integer status) {
+            data.put(com.dvarahq.mcp.core.upstream.NativeMcpUpstreamConnector.UPSTREAM_STATUS, status);
+        }
         // The upstream answered with a JSON-RPC error (an unknown tool, invalid params). It is passed
         // back as it came, its code and message, with its data beside the gateway's own fields.
         Map<?, ?> upstream = upstreamError(response.getBody());

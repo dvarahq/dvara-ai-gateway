@@ -60,4 +60,18 @@ public class McpResponse {
 
     /** The {@code cacheScope} the server put on this result, as sent, or {@code null}. Recorded, never passed on. */
     private String upstreamCacheScope;
+
+    /**
+     * The HTTP status an MCP server refused the caller with, 401 or 403, when {@code errorCode} is
+     * {@code mcp_server_refused}; {@code null} for every other response. {@code httpStatus} is the gateway's own.
+     */
+    private Integer upstreamStatus;
+
+    /** Every field there was before {@code upstreamStatus}, which is left null. Kept for code built against it. */
+    public McpResponse(int httpStatus, Map<String, Object> body, long latencyMs, String errorCode, String errorMessage,
+                       boolean errorMessageQuotesContent, int responseBytes, boolean piiInResponse,
+                       Map<String, String> headers, Long upstreamTtlMs, String upstreamCacheScope) {
+        this(httpStatus, body, latencyMs, errorCode, errorMessage, errorMessageQuotesContent, responseBytes,
+                piiInResponse, headers, upstreamTtlMs, upstreamCacheScope, null);
+    }
 }

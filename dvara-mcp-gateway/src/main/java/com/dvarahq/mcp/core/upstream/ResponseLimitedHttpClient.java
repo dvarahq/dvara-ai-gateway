@@ -20,6 +20,7 @@ import com.dvarahq.gateway.core.net.ResponseTooLargeException;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.Authenticator;
 import java.net.CookieHandler;
@@ -37,6 +38,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
@@ -61,6 +64,10 @@ import java.util.function.Consumer;
  * <p>On the legacy SSE transport it also tells {@code onStreamEnd} when the session's standing stream fails: answered
  * with a status other than 2xx, refused over a limit, failed, or ended. The SDK only logs that, so
  * {@link FailFastSseClientTransport} fails the waiting call with it at once.</p>
+ *
+ * <p>When it is given a {@code refusal}, a {@code POST} answered with 401 or 403 fails with the exception that makes,
+ * from the status and at most {@link UpstreamRefusalReason#MAX_BODY_BYTES} of the body. The SDK throws such a body
+ * away. Failing the request itself also keeps the reason with the call it answers, where callers share a session.</p>
  */
 final class ResponseLimitedHttpClient extends HttpClient {
 
@@ -69,13 +76,16 @@ final class ResponseLimitedHttpClient extends HttpClient {
     private final Consumer<ResponseTooLargeException> onRefusal;
     /** Told when the standing stream (a {@code GET}) fails or ends; {@code null} when no one listens. */
     private final Consumer<Throwable> onStreamEnd;
+    /** Makes the failure of a {@code POST} answered with 401 or 403; {@code null} leaves that answer to the SDK. */
+    private final BiFunction<Integer, byte[], IOException> refusal;
 
     ResponseLimitedHttpClient(HttpClient delegate, ResponseLimits limits, Consumer<ResponseTooLargeException> onRefusal,
-                              Consumer<Throwable> onStreamEnd) {
+                              Consumer<Throwable> onStreamEnd, BiFunction<Integer, byte[], IOException> refusal) {
         this.delegate = delegate;
         this.limits = limits;
         this.onRefusal = onRefusal;
         this.onStreamEnd = onStreamEnd;
+        this.refusal = refusal;
     }
 
     /** A builder whose client is this one around the client the given builder makes. */
@@ -87,7 +97,17 @@ final class ResponseLimitedHttpClient extends HttpClient {
     /** The same, also telling {@code onStreamEnd} when the standing stream fails or ends. */
     static HttpClient.Builder builder(HttpClient.Builder delegate, ResponseLimits limits,
                                       Consumer<ResponseTooLargeException> onRefusal, Consumer<Throwable> onStreamEnd) {
-        return new Builder(delegate, limits, onRefusal, onStreamEnd);
+        return new Builder(delegate, limits, onRefusal, onStreamEnd, null);
+    }
+
+    /**
+     * The same as the first, failing a {@code POST} answered with 401 or 403 with what {@code refusal} makes of the
+     * status and the body, which is empty when it was too long or did not arrive in time.
+     */
+    static HttpClient.Builder refusing(HttpClient.Builder delegate, ResponseLimits limits,
+                                       Consumer<ResponseTooLargeException> onRefusal,
+                                       BiFunction<Integer, byte[], IOException> refusal) {
+        return new Builder(delegate, limits, onRefusal, null, refusal);
     }
 
     @Override
@@ -112,6 +132,9 @@ final class ResponseLimitedHttpClient extends HttpClient {
         Consumer<Throwable> standing = onStreamEnd != null && "GET".equalsIgnoreCase(request.method())
                 ? onStreamEnd : null;
         return info -> {
+            if (call && refusal != null && UpstreamRefusal.refuses(info.statusCode())) {
+                return new Refused<>(info.statusCode(), refusal);
+            }
             if (standing != null && (info.statusCode() < 200 || info.statusCode() >= 300)) {
                 // Told before the SDK reads the body: its own failure, if any, says nothing of the status.
                 tell(standing, new StatelessMcpClient.HttpStatusException(info.statusCode()));
@@ -132,6 +155,73 @@ final class ResponseLimitedHttpClient extends HttpClient {
             listener.accept(cause);
         } catch (RuntimeException ignored) {
             // the answer is read the same whether or not the listener copes
+        }
+    }
+
+    /**
+     * Reads a refusal's body, up to a limit and for a short while, then fails the request. The status is the answer, so
+     * a body that is too long, breaks off or never ends changes only whether there is a reason.
+     */
+    private static final class Refused<T> implements HttpResponse.BodySubscriber<T> {
+
+        private static final long BODY_WAIT_SECONDS = 2;
+
+        private final CompletableFuture<T> answer = new CompletableFuture<>();
+        private final ByteArrayOutputStream body = new ByteArrayOutputStream();
+        private final int status;
+        private final BiFunction<Integer, byte[], IOException> refusal;
+        private Flow.Subscription subscription;
+
+        Refused(int status, BiFunction<Integer, byte[], IOException> refusal) {
+            this.status = status;
+            this.refusal = refusal;
+        }
+
+        @Override
+        public CompletionStage<T> getBody() {
+            return answer;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            this.subscription = subscription;
+            CompletableFuture.delayedExecutor(BODY_WAIT_SECONDS, TimeUnit.SECONDS).execute(this::giveUp);
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> items) {
+            for (ByteBuffer item : items) {
+                if (item.remaining() > UpstreamRefusalReason.MAX_BODY_BYTES - body.size()) {
+                    giveUp();
+                    return;
+                }
+                byte[] bytes = new byte[item.remaining()];
+                item.get(bytes);
+                body.writeBytes(bytes);
+            }
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            fail(new byte[0]);
+        }
+
+        @Override
+        public void onComplete() {
+            fail(body.toByteArray());
+        }
+
+        /** Fails the request with the status alone, and lets go of the connection. */
+        private void giveUp() {
+            if (!answer.isDone()) {
+                fail(new byte[0]);
+                subscription.cancel();
+            }
+        }
+
+        private void fail(byte[] read) {
+            answer.completeExceptionally(refusal.apply(status, read));
         }
     }
 
@@ -338,13 +428,15 @@ final class ResponseLimitedHttpClient extends HttpClient {
         private final ResponseLimits limits;
         private final Consumer<ResponseTooLargeException> onRefusal;
         private final Consumer<Throwable> onStreamEnd;
+        private final BiFunction<Integer, byte[], IOException> refusal;
 
         Builder(HttpClient.Builder delegate, ResponseLimits limits, Consumer<ResponseTooLargeException> onRefusal,
-                Consumer<Throwable> onStreamEnd) {
+                Consumer<Throwable> onStreamEnd, BiFunction<Integer, byte[], IOException> refusal) {
             this.delegate = delegate;
             this.limits = limits;
             this.onRefusal = onRefusal;
             this.onStreamEnd = onStreamEnd;
+            this.refusal = refusal;
         }
 
         @Override
@@ -415,7 +507,7 @@ final class ResponseLimitedHttpClient extends HttpClient {
 
         @Override
         public HttpClient build() {
-            return new ResponseLimitedHttpClient(delegate.build(), limits, onRefusal, onStreamEnd);
+            return new ResponseLimitedHttpClient(delegate.build(), limits, onRefusal, onStreamEnd, refusal);
         }
     }
 }

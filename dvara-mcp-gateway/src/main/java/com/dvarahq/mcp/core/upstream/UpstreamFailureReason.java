@@ -61,6 +61,10 @@ public final class UpstreamFailureReason {
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         int depth = 0;
         for (Throwable t = failure; t != null && depth < MAX_CAUSES && seen.add(t); t = t.getCause(), depth++) {
+            if (t instanceof UpstreamRefusal refusal) {
+                // Not "refused", which says elsewhere that the server is unavailable. The server's text is not shown.
+                return "the MCP server did not accept the caller (HTTP " + refusal.status() + ")";
+            }
             if (t instanceof RestClientResponseException response) {
                 return "the MCP server answered HTTP " + response.getStatusCode().value();
             }

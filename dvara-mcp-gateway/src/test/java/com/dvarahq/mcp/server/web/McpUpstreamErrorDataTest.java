@@ -235,6 +235,24 @@ class McpUpstreamErrorDataTest {
         assertThat(data(call("ev", "resources/read", Map.of("uri", UNKNOWN)))).doesNotContainKey("uri");
     }
 
+    /** A server that refused the caller, as the connector builds it: a refusal, with the server's own status. */
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void aServersRefusalOfTheCaller_isARefusalWithTheServersStatus(int status) {
+        String message = "The MCP server refused the call (HTTP " + status + "): not-granted";
+        when(gateway.execute(any())).thenReturn(McpResponse.builder().httpStatus(403)
+                .body(Map.of("error", Map.of("message", message, "type", "mcp_error", "code", "mcp_server_refused",
+                        "upstream_status", status)))
+                .errorCode("mcp_server_refused").errorMessage(message).build());
+
+        var error = call("ev", "tools/call", Map.of("name", "test_missing_capability", "arguments", Map.of()));
+
+        assertThat(error.code()).isEqualTo(-32001);
+        assertThat(error.message()).isEqualTo(message);
+        assertThat(data(error)).containsEntry("dvara_code", "mcp_server_refused").containsEntry("http_status", 403)
+                .containsEntry("upstream_status", status);
+    }
+
     /** A tool call's -32602 is not about a resource: no URI. */
     @Test
     void aToolCallsInvalidParams_carriesNoUri() {

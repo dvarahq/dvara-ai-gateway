@@ -135,6 +135,7 @@ public class McpAuditPreFilter implements McpFilter {
             if (scope.owner != null) {
                 scope.owner.recordResult(scope.request, outcome == null ? scope.upstream : McpResponse.builder()
                         .httpStatus(outcome.getHttpStatus())
+                        .upstreamStatus(outcome.getUpstreamStatus())
                         .body(outcome.getBody())
                         .errorCode(outcome.getErrorCode())
                         .errorMessage(outcome.getErrorMessage())
@@ -318,6 +319,10 @@ public class McpAuditPreFilter implements McpFilter {
             putAttribution(payload, request);
             putContainment(payload, request);
             payload.put("http_status", response.getHttpStatus());
+            if (response.getUpstreamStatus() != null) {
+                // The server's own 401 or 403, which http_status does not tell apart.
+                payload.put("upstream_status", response.getUpstreamStatus());
+            }
             payload.put("latency_ms", response.getLatencyMs());
             payload.put("response_bytes", response.getResponseBytes());
             boolean isError = response.getHttpStatus() >= 400 || response.getErrorCode() != null;
