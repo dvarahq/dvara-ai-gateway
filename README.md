@@ -24,7 +24,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="license"></a>
 </p>
 
-<p align="center"><img src=".github/images/gateway-overview.png" alt="DVARA AI Gateway: applications, agents and coding assistants send model, tool and agent calls through one governed path with policy and PII checks, agent and spend controls, and audit evidence." width="820"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/gateway-overview-dark.svg">
+    <img src=".github/images/gateway-overview-light.svg" alt="DVARA AI Gateway: applications, AI agents and coding assistants send model, tool and agent calls through one gateway. It checks policy and PII, guardrails, agent controls and rate limits, and writes audit evidence, before a call reaches models on /v1, MCP tools on /mcp or other agents on /a2a." width="820">
+  </picture>
+</p>
 
 ---
 
@@ -191,7 +196,7 @@ gateway key.
 - **Speech and transcription**: `/v1/audio/speech` (OpenAI, Azure OpenAI, ElevenLabs), metered in characters, and `/v1/audio/transcriptions`.
 - **Web search**: `/v1/search` on Tavily and Perplexity, with every result run through the output checks.
 - **OCR**: `/v1/ocr` on Mistral OCR, metered in pages.
-- **Decision models**: `/v1/decisions` (also `/v1/systemone`) on TypeSafe, Perplexity and Cloudflare Workers AI, metered in input tokens.
+- **Decision models**: `/v1/decisions` (also `/v1/systemone`) on TypeSafe, Perplexity, Cloudflare Workers AI, OpenAI (`gpt-6-luna`, `gpt-5.6-luna`) and Ollama (`ollama/d1-omni:*`), metered in input tokens. Each model takes the request shape its provider uses: System One's, or OpenAI's.
 
 Each API's request and response shape is in [APIs and providers](https://dvarahq.com/docs/open-source/apis).
 
@@ -226,107 +231,7 @@ Each API's request and response shape is in [APIs and providers](https://dvarahq
 ## Supported providers
 
 OpenAI, Azure OpenAI, Azure AI Foundry, Anthropic, Google Gemini, Gemini and Claude on Google Cloud Vertex AI, AWS Bedrock, xAI Grok,
-Mistral, DeepSeek, Moonshot, ChatGLM (Zhipu), Cohere, Groq, Qwen, vLLM, NVIDIA NIM, GreenPT, Together AI, Fireworks AI, OpenRouter, DeepInfra, Cerebras, SambaNova, Perplexity, Databricks Model Serving, Amazon SageMaker AI, Baidu ERNIE (Qianfan) and Ollama, ElevenLabs for speech, Deepgram for speech to text, Tavily for web search, TypeSafe and Cloudflare Workers AI for decision models, Voyage AI, Jina AI and Nomic for embeddings, plus a mock provider for tests and demos.
-`POST /v1/moderations` relays OpenAI's moderation models (`omni-moderation-latest` when no model is named), after
-the same policy, PII and guardrail checks as a chat call. Only text input is accepted. In `/v1/models`, a moderation
-model carries `supports_moderation: true`.
-
-`POST /v1/rerank` orders documents by how well each answers a query, in Cohere's shape (`model`, `query`,
-`documents`, `top_n`, `return_documents`). Cohere's rerank models and, on Bedrock, `bedrock/amazon.rerank-v1:0` and
-`bedrock/cohere.rerank-v3-5:0` serve it. The query and every document go through the same policy, PII and guardrail
-checks as a chat call. The call is metered in searches, and an embeddings key may make it. In `/v1/models`, a rerank
-model carries `supports_rerank: true`.
-[Details per provider](https://dvarahq.com/docs/open-source/apis#supported-providers) ·
-[provider docs](https://dvarahq.com/docs/providers).
-
-Vertex AI serves Gemini from your own Google Cloud project, in the region you name, so data stays there. Ask for a
-model as `vertex/<model>`, such as `vertex/gemini-2.5-flash` or `vertex/text-embedding-005`. It signs in with a
-Google credential rather than an API key: a service account key, or application default credentials (gcloud's login,
-or the attached service account on GKE with workload identity, Cloud Run or Compute Engine):
-
-```yaml
-providers:
-  - type: vertex-ai
-    project: my-project
-    region: europe-west4        # or global
-    credentials_file: /etc/dvara/vertex-key.json   # leave out to use application default credentials
-```
-
-Anthropic's Claude models on Vertex AI are their own type, `vertex-anthropic`, with the same settings and the same
-Google sign-in. Ask for a model as `vertex-anthropic/<model>`, such as
-`vertex-anthropic/claude-sonnet-4-5@20250929`. Both `/v1/chat/completions` and the Anthropic Messages API
-(`/v1/messages`) work, streamed or not, with tools; a Messages request is sent on as it came, less its `model`:
-
-```yaml
-providers:
-  - type: vertex-anthropic
-    project: my-project
-    region: us-east5            # a region that serves Claude, or global
-```
-
-Azure OpenAI signs in with an `api-key` by default. With `auth: entra` it signs in with Microsoft Entra ID instead,
-sending a short-lived Bearer token and storing no key. Three ways to get the token: `managed-identity` (the identity
-Azure attaches to the VM, container or app; a `client_id` picks a user-assigned one), `workload-identity` (on
-Kubernetes, from `AZURE_FEDERATED_TOKEN_FILE`), or `client-secret` (a service principal, its secret read from the
-secret store as `provider.azure-openai.client-secret`). Blank ids fall back to `AZURE_CLIENT_ID` and
-`AZURE_TENANT_ID`. The token is kept and renewed five minutes before it expires.
-
-```yaml
-providers:
-  - type: azure-openai
-    base_url: https://my-resource.openai.azure.com/openai
-    auth: entra
-    entra:
-      mode: managed-identity      # or workload-identity, client-secret
-      client_id: ""               # a user-assigned identity, or the application for the other two modes
-      tenant_id: ""               # workload-identity and client-secret
-      client_secret: ""           # client-secret only: plain or ENC(...)
-```
-
-In client-secret mode the secret comes from `entra.client_secret` in gateway.yaml or the
-`AZURE_OPENAI_ENTRA_CLIENT_SECRET` environment variable (`AZURE_AI_ENTRA_CLIENT_SECRET` for Azure AI Foundry), or from
-a vault under `provider.azure-openai.client-secret`. It is never logged.
-
-Azure AI Foundry serves the models deployed in a Foundry resource (Mistral, Llama, DeepSeek, Phi, Cohere and others)
-from one endpoint, `https://<resource>.services.ai.azure.com/models`. Ask for a model as `azure-ai/<deployment>`, the
-deployment's name in the resource, such as `azure-ai/Mistral-Large-2411`; the same rule serves embeddings. It signs in
-as Azure OpenAI does: an `api-key`, or `auth: entra` with the same three modes, its client secret read from the secret
-store as `provider.azure-ai.client-secret`. `AZURE_AI_API_VERSION` sets the `api-version` sent with each call,
-`2024-05-01-preview` by default.
-
-```yaml
-providers:
-  - type: azure-ai
-    base_url: https://my-resource.services.ai.azure.com/models
-    api_key: ${AZURE_AI_API_KEY}   # or auth: entra, as above
-```
-
-Databricks Model Serving calls a model served by your workspace's serving endpoint, asked for as
-`databricks/<endpoint>`; an embedding endpoint answers `/v1/embeddings` the same way. It signs in with a personal
-access token, or with `DATABRICKS_AUTH=oauth`, a service principal's OAuth sign-in from `DATABRICKS_CLIENT_ID` and
-`DATABRICKS_CLIENT_SECRET`, whose token is kept and renewed five minutes before it expires. Streams report no usage,
-so they are counted on the token estimate.
-
-```yaml
-providers:
-  - type: databricks
-    base_url: https://adb-1234567890123456.7.azuredatabricks.net
-    api_key: ${DATABRICKS_TOKEN}
-```
-
-Amazon SageMaker AI calls a model deployed to an endpoint whose container speaks OpenAI's chat API (vLLM, SGLang,
-the Large Model Inference container, or Text Generation Inference's messages API), asked for as
-`sagemaker/<endpoint>`. Calls are signed with AWS SigV4 for the `sagemaker` service, and a stream is read from
-`invocations-response-stream`. An embedding endpoint that takes OpenAI's embeddings body answers `/v1/embeddings`.
-Streams report no usage, so they are counted on the token estimate.
-
-```yaml
-providers:
-  - type: sagemaker
-    region: eu-west-1
-    access_key: ${AWS_ACCESS_KEY_ID}
-    secret_key: ${AWS_SECRET_ACCESS_KEY}
-```
+Mistral, DeepSeek, Moonshot, ChatGLM (Zhipu), Cohere, Groq, Qwen, vLLM, NVIDIA NIM, GreenPT, Together AI, Fireworks AI, OpenRouter, DeepInfra, Cerebras, SambaNova, Perplexity, Databricks Model Serving, Amazon SageMaker AI, Baidu ERNIE (Qianfan) and Ollama, ElevenLabs for speech, Deepgram for speech to text, Tavily for web search, TypeSafe and Cloudflare Workers AI for decision models (OpenAI, Perplexity and Ollama serve them too), Voyage AI, Jina AI and Nomic for embeddings, plus a mock provider for tests and demos.
 
 | Provider | Streaming | Vision | Tool calls | Structured outputs | Batch |
 |---|:-:|:-:|:-:|:-:|:-:|
@@ -356,111 +261,20 @@ providers:
 | Baidu ERNIE (Qianfan) | ✅ | — | ✅ | — | — |
 | A named OpenAI-compatible host (compatible but uncertified) | ✅ | — | ✅ | — | — |
 
-[GreenPT](https://docs.greenpt.ai/get-started) uses `GREENPT_API_KEY` or the secret `provider.greenpt.api-key`
-with `GREENPT_ENABLED=true`. The default endpoint is `https://api.greenpt.ai/v1` (EU). For the
-[US endpoint](https://docs.greenpt.ai/regions), set `GREENPT_BASE_URL=https://api.us.greenpt.ai/v1`.
-Chat names such as `greenpt/deepseek-v4.1-flash-1214` and `greenpt/glm-5.4` use the `greenpt/` prefix for routing
-only. For `/v1/embeddings`, use `green-embedding` (EU) or `qwen3-embedding-8b` (EU and US) without a prefix.
+How to set each one up (keys, regions, Entra ID and Google sign-in, Bedrock and SageMaker signing, batches, Gemini
+context caches, speech to text, embedding hosts) is in the [provider docs](https://dvarahq.com/docs/providers). What
+each API takes and returns is in [APIs and providers](https://dvarahq.com/docs/open-source/apis#supported-providers).
 
-Baidu ERNIE uses Qianfan's OpenAI-compatible API with a Qianfan API Key (`QIANFAN_API_KEY`), and serves `ernie-*`
-chat models and the `embedding-*`, `bge-*` and `tao-*` embedding models. With `QIANFAN_AUTH=access-token` it uses the
-older ERNIE API instead, signed in with an access token fetched from `QIANFAN_CLIENT_ID` and `QIANFAN_CLIENT_SECRET`
-and renewed before it expires; that API takes text chat only, with no tools, images or embeddings.
+[GreenPT](https://docs.greenpt.ai/get-started) uses `GREENPT_API_KEY` with `GREENPT_ENABLED=true`, on its EU endpoint
+by default; set `GREENPT_BASE_URL=https://api.us.greenpt.ai/v1` for the US one.
 
-Batches to Anthropic and Gemini use the OpenAI Batch API too (`/v1/files`, then `/v1/batches`). Each line of the
-input file must be a `/v1/chat/completions` request. When more than one batch provider is configured, add
-`?provider=anthropic` or `?provider=gemini` to the upload and to the batch request. Results come back in the OpenAI
-batch shape: the output file holds the requests that succeeded, with their usage, and the error file holds the rest.
-An upload whose `file` part has no file name, as OpenAI's SDKs send bytes, is still accepted. It is stored as
-`upload.jsonl` for `purpose=batch` and as `file` otherwise. An upload with no `file` part gets a `400`. The audio,
-image and video uploads accept a part with no file name too.
+### A host with an OpenAI-compatible API
 
-- **Gemini** runs a batch on one model, so every line of a file must name the same model. The file goes to Gemini's
-  File API. Gemini does not give an input file back.
-- **Anthropic** has no file upload for batches, so the gateway keeps the input file until the batch is created. It
-  keeps it for 24 hours and refuses a file over 50 MB; the store holds 1 GB in all. Change these with
-  `dvara.llm-gateway.batch.input-files.time-to-live`, `.max-file-size` and `.max-total-size`. The file is kept in
-  memory, so it works with one gateway instance: create the batch on the instance you uploaded to. An application
-  that runs several instances can register its own `BatchInputFileStore` bean that they share. A `custom_id` must be
-  1 to 64 letters, digits, `_` or `-`.
-
-Gemini's explicit context caches work through the gateway's Gemini API, at
-`/v1/gemini/v1beta/cachedContents`. Gemini 3.x and 2.5 models offer them; Gemini 4 models cache on their own, and
-the usage shows those reads already.
-
-- **Create** a cache through the gateway. Its system instruction, contents and tools get the same policy, PII and
-  guardrail checks as a `generateContent` request. Content a check refuses gets the same error, and no cache is
-  made. Content a check changes, such as redacted PII, is cached as changed. A cache too small for Google gets
-  Google's own error.
-- **Use** it by naming it in `cachedContent`. The gateway allows that only when the same API key created the cache
-  through the gateway, the cache has not expired, and the request is for the cache's model. Any other cache is
-  refused with `400`, because the gateway never checked what it holds.
-- **Get, list, change the expiry (`ttl` or `expireTime`) and delete** a cache. A key sees only its own caches; any
-  other cache is not found. A list comes back in one page.
-- **Usage**: creating a cache is metered as input tokens of its model, from the count Google gives. A request that
-  uses the cache shows the tokens read from it in `cachedContentTokenCount`. Google also charges for each hour a
-  cache is kept; the gateway does not meter that, so delete a cache when it is no longer needed.
-- Only on Gemini's API (`GEMINI_API_KEY`). A model that routes to Vertex AI or another provider is refused.
-- The gateway remembers which key made each cache in memory, up to 100,000 caches
-  (`dvara.llm-gateway.gemini.cached-contents.max-entries`). It works with one gateway instance, and a restart
-  forgets the caches made before it. An application that runs several instances can register its own
-  `GeminiCacheRegistry` bean that they share.
-
-Embedding hosts serve `/v1/embeddings` only, and a chat call routed to one is refused. Ask for a model by its own
-name or with the type as a prefix. They embed text only. Nomic is asked to embed for `search_document`, its own
-default, since an OpenAI-shaped request cannot name a task:
-
-| Provider | Key | Models | `dimensions` |
-|---|---|---|:-:|
-| Voyage AI | `VOYAGE_API_KEY` | `voyage-3.5`, `voyage/voyage-code-3` | ✅ |
-| Jina AI | `JINA_API_KEY` | `jina-embeddings-v3`, `jina/jina-clip-v2` | ✅ |
-| Nomic | `NOMIC_API_KEY` | `nomic-embed-text-v1.5`, `nomic/nomic-embed-text-v1.5` | ✅ |
-
-### Speech to text
-
-`POST /v1/audio/transcriptions` takes OpenAI's request: a multipart `file`, `model`, and optionally `language`,
-`prompt`, `temperature` and `response_format` (`json`, `text` or `verbose_json`; subtitles and streaming are not
-served). OpenAI (`whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`), Azure OpenAI deployments named after
-those models, Groq (`groq/whisper-large-v3`) and Deepgram (`deepgram/nova-3`, with `DEEPGRAM_API_KEY`) serve it.
-
-- The file must be audio by its bytes (MP3, MP4 or M4A, WAV, WebM, Ogg, FLAC); anything else is refused before any call.
-- The prompt gets the same input checks as a chat message. The audio itself is not scanned.
-- The transcript gets the output checks a chat answer gets, PII redaction and the guardrails, before the caller sees it.
-- The call is metered in audio seconds: the length the provider reports, or the length in a WAV or MP3 header. When
-  neither is known the call carries no seconds and stays unpriced, rather than priced at zero.
-- The audit record holds the model, language, length and a SHA-256 of the audio, never the audio or the transcript.
-
-A host with an OpenAI-compatible chat API and no adapter of its own runs as a named instance. A named instance is
-**compatible but uncertified**: it works as far as the host's API matches OpenAI's, but it has none of the per-host
-handling an adapter has, and nobody has checked that host here. Several can stand side by side, each with its own name, base URL, key and models. The name is the provider's
-name in routes, health, circuit breaking, rate limits and the audit log. An instance serves only the models it lists:
-an exact id, or a prefix ending in `*`. Set a smaller context window for one of its models under `model_limits`.
-
-```yaml
-providers:
-  - name: lab-host
-    type: openai-compatible
-    base_url: https://llm.lab.example/v1
-    api_key: ${LAB_HOST_API_KEY}
-    models: ["qwen2.5-*"]
-```
-
-An entry without `models` is its type's single provider, as before; its `name` is not read, so an existing file
-needs no change. To move a host you reached through `type: openai` with its `base_url` to an instance, give it a name
-of its own, set `type: openai-compatible`, list its models, and route its models to the new name.
-
-On `type: openai` and `type: azure-openai`, a chat request with tools goes to `/responses` when it names a
-`reasoning_effort` other than `none`, because OpenAI's newest models refuse the two together on Chat Completions. With
-no effort named it goes to `/chat/completions`, and is sent again to `/responses` only when the model refuses it there
-because it reasons by default. An `openai-compatible` instance is always sent `/chat/completions`.
-
-The `preset` key of 1.20.0 is gone: vLLM, NVIDIA NIM, Together, Fireworks and OpenRouter are providers of their own.
-An instance that still sets `preset` gets one line at startup naming the provider that replaced it and the environment
-variables that switch it on.
-
-A host that refuses a request field OpenAI accepts is handled with `drop_fields`: those top-level fields are removed
-from every request the instance sends. `messages`, `model` and `stream` cannot be dropped. Dropping `stream_options`
-stops streams asking for usage, so they are billed on the token estimate.
+A host with no adapter of its own runs as a named instance. It is **compatible but uncertified**: it works as far as
+the host's API matches OpenAI's, and nobody has checked that host here. Each instance has its own name, base URL, key
+and models (an exact id, or a prefix ending in `*`), and its name is the provider's name in routes, health, circuit
+breaking, rate limits and the audit log. `drop_fields` removes top-level request fields the host refuses (not
+`messages`, `model` or `stream`).
 
 ```yaml
 providers:
