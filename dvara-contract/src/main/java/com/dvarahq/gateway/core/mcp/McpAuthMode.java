@@ -15,6 +15,8 @@
  */
 package com.dvarahq.gateway.core.mcp;
 
+import java.util.Locale;
+
 /**
  * How DVARA authenticates to an upstream MCP server.
  *
@@ -42,7 +44,7 @@ public enum McpAuthMode {
             return STORED;
         }
         try {
-            return valueOf(value.trim().toUpperCase());
+            return valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return STORED;
         }

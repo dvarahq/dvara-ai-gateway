@@ -15,6 +15,8 @@
  */
 package com.dvarahq.pii;
 
+import java.util.Locale;
+
 /**
  * Supported PII detection providers.
  */
@@ -31,7 +33,7 @@ public enum PiiProvider {
             return REGEX;
         }
         try {
-            return valueOf(value.toUpperCase().replace("-", "_"));
+            return valueOf(value.toUpperCase(Locale.ROOT).replace("-", "_"));
         } catch (IllegalArgumentException e) {
             return REGEX;
         }
